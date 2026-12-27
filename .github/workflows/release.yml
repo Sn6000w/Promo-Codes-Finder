@@ -65,9 +65,8 @@ jobs:
             if ($bareLf -ne 0 -or $bareCr -ne 0) {
               throw "Niewlasciwe konce linii w ${cf}: BareLF=$bareLf BareCR=$bareCr"
             }
-            if ($ext -eq '.ahk' -and -not $text.Contains('APP_NAME := "Promo Codes Finder"')) { throw "Nieprawidlowe APP_NAME w $cf" }
-
             $ext = [System.IO.Path]::GetExtension($cf).ToLowerInvariant()
+            if ($ext -eq '.ahk' -and -not $text.Contains('APP_NAME := "Promo Codes Finder"')) { throw "Nieprawidlowe APP_NAME w $cf" }
             if ($ext -eq '.iss') {
               if (-not $hasBom) { throw "Plik $cf musi miec UTF-8 z BOM" }
               if (-not $text.Contains("#define MyAppVersion `"$ver`"")) { throw "Brak MyAppVersion $ver w $cf" }
