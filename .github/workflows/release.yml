@@ -1,0 +1,171 @@
+name: Release Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      force_republish:
+        description: 'Nadpisz istniejacy asset i opis wydania dla biezacej wersji'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-release:
+    name: Walidacja, ZIP i GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Audyt 6 plikow glownych i spojnosci wersji
+        id: audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
+          $vj = Get-Content -LiteralPath 'version.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $ver = [string]$vj.version
+          $tag = [string]$vj.tag
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { throw "Nieprawidlowy numer wersji w version.json: $ver" }
+          if ($tag -ne "v$ver") { throw "Niespojnosc version.json: tag='$tag', oczekiwano 'v$ver'" }
+
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) {
+            throw "Tag Git '$env:GITHUB_REF_NAME' nie zgadza sie z version.json ('$tag')"
+          }
+
+          $coreFiles = @(
+            "Promo Codes Finder $ver.ahk",
+            "Promo_Codes_Finder_Installer_$ver.iss",
+            'Zbuduj_EXE_i_Instalator.bat',
+            'Zainstaluj_Promo_Codes_Finder.bat',
+            'Ustaw_Folder_Update.bat',
+            'Odinstaluj_Promo_Codes_Finder.bat'
+          )
+
+          foreach ($cf in $coreFiles) {
+            if (-not (Test-Path -LiteralPath $cf)) { throw "Brak wymaganego pliku: $cf" }
+            $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $cf).Path)
+            $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+            $start = if ($hasBom) { 3 } else { 0 }
+            $text = $utf8Strict.GetString($bytes, $start, $bytes.Length - $start)
+            $bareLf = ([regex]::Matches($text, "(?<!`r)`n")).Count
+            $bareCr = ([regex]::Matches($text, "`r(?!`n)")).Count
+            if ($bareLf -ne 0 -or $bareCr -ne 0) {
+              throw "Niewlasciwe konce linii w ${cf}: BareLF=$bareLf BareCR=$bareCr"
+            }
+            if ($ext -eq '.ahk' -and -not $text.Contains('APP_NAME := "Promo Codes Finder"')) { throw "Nieprawidlowe APP_NAME w $cf" }
+
+            $ext = [System.IO.Path]::GetExtension($cf).ToLowerInvariant()
+            if ($ext -eq '.iss') {
+              if (-not $hasBom) { throw "Plik $cf musi miec UTF-8 z BOM" }
+              if (-not $text.Contains("#define MyAppVersion `"$ver`"")) { throw "Brak MyAppVersion $ver w $cf" }
+            } elseif ($ext -eq '.ahk') {
+              if ($hasBom) { throw "Plik $cf musi byc UTF-8 bez BOM" }
+              if (-not $text.Contains("APP_VERSION := `"$ver`"")) { throw "Brak APP_VERSION $ver w $cf" }
+            } elseif ($ext -eq '.bat') {
+              if ($hasBom) { throw "Plik $cf musi byc UTF-8 bez BOM" }
+              for ($i = $start; $i -lt $bytes.Length; $i++) {
+                if ($bytes[$i] -gt 127) { throw "Plik $cf zawiera bajt spoza 7-bit ASCII" }
+              }
+              if (-not $text.Contains($ver)) { throw "Brak wersji $ver w $cf" }
+            }
+          }
+
+          $assetName = "Promo.Codes.Finder.$ver.zip"
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "asset_name=$assetName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Spakuj plaskie archiwum ZIP (6 plikow)
+        id: pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $ver = '${{ steps.audit.outputs.version }}'
+          $zipName = '${{ steps.audit.outputs.asset_name }}'
+          $outPath = Join-Path (Get-Location).Path $zipName
+          if (Test-Path -LiteralPath $outPath) { Remove-Item -LiteralPath $outPath -Force }
+          $coreFiles = @(
+            "Promo Codes Finder $ver.ahk",
+            "Promo_Codes_Finder_Installer_$ver.iss",
+            'Zbuduj_EXE_i_Instalator.bat',
+            'Zainstaluj_Promo_Codes_Finder.bat',
+            'Ustaw_Folder_Update.bat',
+            'Odinstaluj_Promo_Codes_Finder.bat'
+          )
+          $zip = [System.IO.Compression.ZipFile]::Open($outPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            foreach ($cf in $coreFiles) {
+              [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path (Get-Location).Path $cf), $cf, [System.IO.Compression.CompressionLevel]::Optimal)
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          $zipHash = (Get-FileHash -LiteralPath $outPath -Algorithm SHA256).Hash
+          $zipSize = (Get-Item -LiteralPath $outPath).Length
+          "sha256=$zipHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "size=$zipSize" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Opublikuj wydanie w GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          FORCE_REPUBLISH: ${{ inputs.force_republish }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ steps.audit.outputs.version }}'
+          $tag = '${{ steps.audit.outputs.tag }}'
+          $zipName = '${{ steps.audit.outputs.asset_name }}'
+          $zipHash = '${{ steps.pack.outputs.sha256 }}'
+          $zipSize = '${{ steps.pack.outputs.size }}'
+          $vj = Get-Content -LiteralPath 'version.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+
+          $notes = @(
+            "## Promo Codes Finder $tag",
+            "",
+            "$($vj.changelog)",
+            "",
+            "### Instalacja / Aktualizacja",
+            "1. Pobierz ponizszy plik ``$zipName`` (lub poczekaj na automatyczna aktualizacje w aplikacji).",
+            "2. Rozpakuj archiwum i uruchom ``Zainstaluj_Promo_Codes_Finder.bat``.",
+            "",
+            "### Integralnosc paczki (6/6 plikow)",
+            "- **Plik:** ``$zipName`` (``$zipSize`` B)",
+            "- **SHA-256:** ``$zipHash``"
+          ) -join "`n"
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release_notes.md'
+          [System.IO.File]::WriteAllText($notesFile, $notes, (New-Object System.Text.UTF8Encoding($false)))
+
+          $exists = $false
+          & gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+
+          $shouldOverwrite = ($env:FORCE_REPUBLISH -eq 'true' -or $env:REF_TYPE -eq 'tag')
+          if ($exists -and -not $shouldOverwrite) {
+            Write-Host "Release $tag juz istnieje — pomijam publikacje."
+            exit 0
+          }
+          if ($exists) {
+            & gh release upload $tag $zipName --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+            & gh release edit $tag --title "Promo Codes Finder $tag" --notes-file $notesFile --latest
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
+          } else {
+            & gh release create $tag $zipName --title "Promo Codes Finder $tag" --notes-file $notesFile --latest
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          }

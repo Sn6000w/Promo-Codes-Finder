@@ -1,0 +1,7 @@
+{
+  "version": "2.1.5",
+  "tag": "v2.1.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.1.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/Promo%20Codes%20Finder%202.1.5.ahk",
+  "changelog": "v2.1.5: Dodano w pelni asynchroniczny auto-updater z GitHub Releases + fallback version.json (domyslnie Sn6000w/Promo-Codes-Finder), automatyczne skanowanie lokalnych paczek zarowno w folderze aktualizacji jak i w katalogu Pobrane (Downloads), obsluge nazw z kropkami z GitHub Releases (Promo.Codes.Finder.X.Y.Z.zip), przelacznik GitHub/ZIP w pasku statusu, okno konfiguracji repozytorium oraz pipeline wydan GitHub Actions (.github/workflows/release.yml)."
+}

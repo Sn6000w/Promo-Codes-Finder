@@ -1,0 +1,6 @@
+build/
+Output/
+*.exe
+*.tmp
+*.log
+.pcf_core.ahk
