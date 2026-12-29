@@ -1,8 +1,8 @@
 {
-  "version": "2.2.5",
-  "tag": "v2.2.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.2.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.2.5.ahk",
+  "version": "2.3.0",
+  "tag": "v2.3.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.3.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.3.0.ahk",
   "sha256": "",
-  "changelog": "v2.2.5: Ulepszony weryfikator koszyka CDP (potwierdzony realny rabat na x-kom.pl: 30NASM370D obnizyl koszyk z 119,00 zl do 83,30 zl / -30%), obsluga polskich banerow cookies, wyszukiwarki, przycisku Pokaz koszyk, panelu Kody i kupony -> Dodaj, dropdownu <select>, soft-404, spinnera SPA, natywnego wpisywania React, bezpiecznego usuwania kuponu oraz poprawka jakosci i rankingu kodow."
+  "changelog": "v2.3.0: Potwierdzone na zywo rabaty w dwoch duzych polskich sklepach — notino.pl (SALE: 268,50 zl -> 214,80 zl / -53,70 zl / -20%) oraz x-kom.pl (30NASM370D: 119,00 zl -> 83,30 zl / -35,70 zl / -30%). Dodano obsluge podsumowania VAT Notino, rozpoznawanie Uwzględniony kupon / Zaoszczędzisz, poprawiona kolejnosc werdyktow (Nie rozpoznano kodu przed nie dotyczy), usuwanie kuponu z wiersza Notino, czyszczenie fragmentow HTML/JS w opisach (document.addEventListener, aria-label, <button), ciecie na granicy slow i dokladne dopasowanie kategorii dom."
 }

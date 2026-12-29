@@ -2,6 +2,14 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.3.0 (2026-12-30)
+### Weryfikator koszyka CDP i jakość ekstrakcji (2 potwierdzone sklepy na żywo)
+- **Potwierdzone na żywo rabaty w prawdziwych koszykach:**
+  - **`notino.pl` (`SALE`):** `268,50 zł` → **`214,80 zł`** (**`-53,70 zł` / `-20%`**), a fałszywy kod kontrolny `PCFZZZTEST999` zwrócił `Nie rozpoznano tego kodu`.
+  - **`x-kom.pl` (`30NASM370D`):** `119,00 zł` → **`83,30 zł`** (**`-35,70 zł` / `-30%`**), a kody odrzucone (`50OD500LJH0N`, `PCFZZZTEST999`) zwróciły `Nie aktywowano kodu. Sprawdź poprawność kodu.`.
+- **Naprawy weryfikatora koszyka:** dodano obsługę podsumowania VAT Notino (`Ceny zawierają podatek VAT`, `wartość całkowita`, `cena całkowita`), rozpoznawanie `Uwzględniony kupon` / `Zaoszczędzisz na zamówieniu`, poprawioną kolejność werdyktów (silne `invalid` jak `Nie rozpoznano tego kodu` sprawdzane przed ogólnym `condition_not_met`), usuwanie zastosowanego kuponu w wierszu Notino oraz polling `8 s`.
+- **Czystsze opisy i dokładniejsze słowa kluczowe:** usunięto wycieki fragmentów HTML/JS (`document.addEventListener`, `aria-label="Zamknij okno">`, niedomknięte `<button`), dodano cięcie długich opisów na granicy słów, naprawiono fałszywe trafienie kategorii `dom` z `DOMContentLoaded` oraz odfiltrowano przymiotniki (`najtańszy`, `drugi`, `dowolny`).
+
 ## v2.2.5 (2026-12-29)
 ### Weryfikator koszyka CDP (testy na żywo na polskich sklepach)
 - **Potwierdzony na żywo rabat:** na `x-kom.pl` kod **`30NASM370D`** realnie obniżył koszyk z **`119,00 zł`** do **`83,30 zł`** (**`-35,70 zł` / `-30%`**), a fałszywy kod kontrolny `PCFZZZTEST999` i odrzucony `50OD500LJH0N` zwróciły dokładny komunikat sklepu `Nie aktywowano kodu. Sprawdź poprawność kodu.`.

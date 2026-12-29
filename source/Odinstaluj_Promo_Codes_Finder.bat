@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Odinstalowywanie Promo Codes Finder 2.2.5
+title Odinstalowywanie Promo Codes Finder 2.3.0
 
 echo Zamykanie Promo Codes Finder...
 taskkill /F /FI "WINDOWTITLE eq Promo Codes Finder*" >nul 2>&1
