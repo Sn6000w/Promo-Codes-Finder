@@ -33,15 +33,13 @@ Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 - **Usuwanie `jobs.json` natychmiast po wczytaniu** w `worker.ps1` + **usunięcie `--remote-allow-origins=*`** w obu skryptach CDP.
 - **Wymuszony HTTPS + blokada SSRF** dla wszystkich połączeń zewnętrznych (HTTP tylko dla loopback Ollama `127.0.0.1`).
 - **Ochrona aktualizacji:** allowlista hostów GitHub HTTPS, limit 40 MB, weryfikacja **SHA-256** (`digest` / `version.json`), bezpieczny ekstraktor ZIP z ochroną **Zip-Slip / Zip-Bomb** zamiast `Expand-Archive`.
-- **Rate-limiting i limit kosztów AI:** cooldown skanu `1,5 s`, ręcznego sprawdzenia GitHub `5 s`, limit `maxTokens = 2048` (`512` dla testów), `Cache-Control: no-store`.
-- **Repozytorium i CI:** dodano `SECURITY.md`, wzmocniono `.gitignore`, rozdzielono uprawnienia CI (`contents: read` vs `contents: write`), dodano automatyczny skan sekretów i test niezmienników bezpieczeństwa.
+- **Rate-limiting i limit kosztów AI:** cooldown skanu `1,5 s`, ręcznego sprawdzenia `5 s`, limit `maxTokens = 2048` (`512` dla testów), `Cache-Control: no-store`.
 
 ## v2.1.5 (2026-12-27)
 - Dodano w pełni asynchroniczny auto-updater z **GitHub Releases** + fallback **`version.json`** (`Sn6000w/Promo-Codes-Finder`).
 - Rozszerzono lokalny skaner aktualizacji o automatyczne sprawdzanie katalogu **`%USERPROFILE%\Downloads`** obok folderu `Promo Codes Finder Updates`.
 - Dodano obsługę nazw paczek z kropkami z GitHub Releases (`Promo.Codes.Finder.X.Y.Z.zip`).
 - Dodano przełącznik źródła aktualizacji (`GitHub` / `ZIP`) w pasku statusu, pozycje w menu zasobnika oraz czyszczenie plików `PCF_GH_*`.
-- Utworzono repozytorium GitHub z pipeline wydań `.github/workflows/release.yml`, `version.json`, `.gitattributes`, `.gitignore` i `README.md`.
 
 ## v2.1.0 (2026-12-27)
 - Usunięto błędne `SetTimer` w `TikSkanowania()` / `TikWeryfikacji()`, uporządkowano `global`, uzupełniono `PosprzatajGrafike()`.

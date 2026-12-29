@@ -23,8 +23,6 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 [Lista zmian](CHANGELOG.md)
 &nbsp;&nbsp;•&nbsp;&nbsp;
-[Bezpieczeństwo](SECURITY.md)
-&nbsp;&nbsp;•&nbsp;&nbsp;
 [Wszystkie wydania](https://github.com/Sn6000w/Promo-Codes-Finder/releases)
 &nbsp;&nbsp;•&nbsp;&nbsp;
 [Zgłoś problem](https://github.com/Sn6000w/Promo-Codes-Finder/issues)
@@ -91,7 +89,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 - **Automatyczne aktualizacje z GitHuba (domyślne, stałe repo):** aplikacja jest **fabrycznie zablokowana** na oficjalne repozytorium `Sn6000w/Promo-Codes-Finder` — użytkownik nie może zmienić adresu źródła GitHub w interfejsie, zasobniku ani rejestrze. Każda pobrana paczka jest sprawdzana pod kątem hosta HTTPS, limitu rozmiaru (40 MB), **sumy kontrolnej SHA-256** oraz ochrony **Zip-Slip / Zip-Bomb**.
 - **Tryb lokalnego ZIP (opcjonalny):** nowsze paczki `Promo Codes Finder X.Y.Z.zip / .exe / .ahk` wrzucone do folderu `Pobrane\Promo Codes Finder Updates` albo bezpośrednio do **`Pobrane` (`%USERPROFILE%\Downloads`)** są wykrywane automatycznie (folder można zmienić przez `Ustaw_Folder_Update.bat`).
-- **Bezpieczeństwo:** klucz API jest szyfrowany przez **Windows DPAPI** (`AiApiKeyDpapi`), maskowany w logach, a `jobs.json` jest kasowany natychmiast po wczytaniu do RAM. Wymuszony jest **HTTPS**, blokada SSRF, usunięty wildcard CORS z CDP (`--remote-allow-origins=*`), limity tokenów i rate-limit — pełna lista znajduje się w **[SECURITY.md](SECURITY.md)**.
+- **Bezpieczeństwo:** klucz API jest szyfrowany przez **Windows DPAPI** (`AiApiKeyDpapi`), maskowany w logach, a `jobs.json` jest kasowany natychmiast po wczytaniu do RAM. Wymuszony jest **HTTPS / TLS 1.2+**, blokada SSRF, usunięty wildcard CORS z CDP, limity tokenów i ochrona przed **Zip-Slip / Zip-Bomb**.
 - **Odinstalowanie:** kliknij *Odinstaluj całkowicie...* w ikonie aplikacji obok zegara albo uruchom `Odinstaluj_Promo_Codes_Finder.bat` — usuwa pliki, skróty, autostart, foldery tymczasowe `PCF_*` oraz wpisy w rejestrze.
 
 <details>
@@ -106,24 +104,20 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 </details>
 
 <details>
-<summary><b>Zawartość paczki wydania (6 plików) i automatyczny Release Pipeline</b></summary>
+<summary><b>Zawartość paczki wydania (6 plików)</b></summary>
 
 <br/>
 
-Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików w płaskiej strukturze ZIP (bez `.ico` i bez plików deweloperskich):
+Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików (bez `.ico` i zbędnych dodatków):
 
-| Plik | Rola | Kodowanie / EOL |
-| :--- | :--- | :--- |
-| `Promo Codes Finder 2.2.5.ahk` | Główny kod aplikacji (AHK v2.0 + PowerShell CDP w Base64) | UTF-8 bez BOM / CRLF |
-| `Promo_Codes_Finder_Installer_2.2.5.iss` | Skrypt instalatora Inno Setup 6 (PL) | UTF-8 z BOM / CRLF |
-| `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` | 7-bit ASCII / CRLF |
-| `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty | 7-bit ASCII / CRLF |
-| `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze | 7-bit ASCII / CRLF |
-| `Odinstaluj_Promo_Codes_Finder.bat` | Czyste zamknięcie procesów (w tym `PCF_*`) i odinstalowanie | 7-bit ASCII / CRLF |
-
-Każdy `push` na gałąź `main` lub tag `v*` uruchamia dwuetapowy workflow [`.github/workflows/release.yml`](.github/workflows/release.yml):
-- **Job `audit` (`contents: read`):** walidacja wersji (`+0.0.5`), kodowań, `CRLF`, Base64 round-trip + AST obu skryptów PowerShell, 22 bloków JS (`vm.Script`), automatyczny **skan sekretów** oraz sprawdzenie niezmienników bezpieczeństwa (DPAPI, brak `Expand-Archive`, brak `--remote-allow-origins=*`, stałe `GITHUB_REPO`).
-- **Job `publish` (`contents: write`):** pakuje płaskie archiwum `Promo.Codes.Finder.<wersja>.zip` ze sprawdzonym SHA-256 i publikuje wydanie w **[Releases](https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest)**.
+| Plik | Rola |
+| :--- | :--- |
+| `Promo Codes Finder 2.2.5.ahk` | Główny kod aplikacji (AHK v2.0 + wbudowany PowerShell CDP) |
+| `Promo_Codes_Finder_Installer_2.2.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
+| `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
+| `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
+| `Odinstaluj_Promo_Codes_Finder.bat` | Czyste zamknięcie procesów (w tym `PCF_*`) i odinstalowanie |
 
 </details>
 
