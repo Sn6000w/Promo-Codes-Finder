@@ -1,10 +1,10 @@
-﻿; Inno Setup Script — Promo Codes Finder 2.3.0
+﻿; Inno Setup Script — Promo Codes Finder 2.3.5
 ; Kompilacja: kliknij prawym -> Compile (lub uruchom Zbuduj_EXE_i_Instalator.bat)
 
 #define MyAppName "Promo Codes Finder"
-#define MyAppVersion "2.3.0"
+#define MyAppVersion "2.3.5"
 #define MyAppPublisher "Promo Codes Finder"
-#define MyAppExeName "Promo Codes Finder 2.3.0.exe"
+#define MyAppExeName "Promo Codes Finder 2.3.5.exe"
 
 [Setup]
 AppId={{C4A81E92-7B3F-4F21-9A63-5E8120B4D719}
@@ -78,9 +78,7 @@ var
   ResultCode: Integer;
 begin
   Exec('taskkill.exe', '/F /FI "WINDOWTITLE eq Promo Codes Finder*"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('powershell.exe',
-    '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { (($_.Name -match ''^(Promo Codes Finder|AutoHotkey).*\.exe$'' -and $_.CommandLine -match ''Promo Codes Finder|\.pcf_core\.ahk'') -or ($_.CommandLine -match ''PCF_(?:Verify|Harvest)_'')) -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(400);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -96,8 +94,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     ZamknijProcesyPromoCodesFinder();
-    Exec('powershell.exe',
-      '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter ''PCF_*'' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter ''Promo_Codes_Finder_Update_*'' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    DelTree(ExpandConstant('{tmp}\PCF_*'), True, True, True);
+  DelTree(ExpandConstant('{tmp}\Promo_Codes_Finder_Update_*'), True, True, True);
   end;
 end;

@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.3.0"
+APP_VERSION := "2.3.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -2809,24 +2809,45 @@ ObliczSha256Pliku(sciezkaPliku) {
     if (!FileExist(sciezkaPliku)) {
         return ""
     }
-    outHash := A_Temp "\PCF_Hash_" A_TickCount "_" Random(1000, 9999) ".txt"
+    hAlg := 0, hHash := 0, hFile := 0
     try {
-        pEsc := StrReplace(sciezkaPliku, "'", "''")
-        oEsc := StrReplace(outHash, "'", "''")
-        ps := "$h=(Get-FileHash -LiteralPath '" pEsc "' -Algorithm SHA256).Hash; [System.IO.File]::WriteAllText('" oEsc "', $h, [System.Text.UTF8Encoding]::new($false))"
-        enc := KodujBase64UTF16(ps)
-        if (enc != "" && RunWait('powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ' enc, , "Hide") = 0 && FileExist(outHash)) {
-            hVal := StrLower(Trim(FileRead(outHash, "UTF-8")))
-            if RegExMatch(hVal, "^[0-9a-f]{64}$") {
-                return hVal
+        if (DllCall("bcrypt\BCryptOpenAlgorithmProvider", "ptr*", &hAlg, "wstr", "SHA256", "ptr", 0, "uint", 0, "int") != 0 || !hAlg) {
+            return ""
+        }
+        if (DllCall("bcrypt\BCryptCreateHash", "ptr", hAlg, "ptr*", &hHash, "ptr", 0, "uint", 0, "ptr", 0, "uint", 0, "uint", 0, "int") != 0 || !hHash) {
+            return ""
+        }
+        f := FileOpen(sciezkaPliku, "r")
+        if !IsObject(f) {
+            return ""
+        }
+        buf := Buffer(65536, 0)
+        while ((nRead := f.RawRead(buf, 65536)) > 0) {
+            if (DllCall("bcrypt\BCryptHashData", "ptr", hHash, "ptr", buf.Ptr, "uint", nRead, "uint", 0, "int") != 0) {
+                f.Close()
+                return ""
             }
         }
+        f.Close()
+        digest := Buffer(32, 0)
+        if (DllCall("bcrypt\BCryptFinishHash", "ptr", hHash, "ptr", digest.Ptr, "uint", 32, "uint", 0, "int") != 0) {
+            return ""
+        }
+        hex := ""
+        Loop 32 {
+            hex .= Format("{:02x}", NumGet(digest, A_Index - 1, "uchar"))
+        }
+        return hex
+    } catch {
+        return ""
     } finally {
-        if FileExist(outHash) {
-            try FileDelete(outHash)
+        if hHash {
+            DllCall("bcrypt\BCryptDestroyHash", "ptr", hHash)
+        }
+        if hAlg {
+            DllCall("bcrypt\BCryptCloseAlgorithmProvider", "ptr", hAlg, "uint", 0)
         }
     }
-    return ""
 }
 
 BezpiecznieRozpakujZip(zipPath, destDir) {
@@ -2835,28 +2856,39 @@ BezpiecznieRozpakujZip(zipPath, destDir) {
     }
     zEsc := StrReplace(zipPath, "'", "''")
     dEsc := StrReplace(destDir, "'", "''")
-    ; Ochrona przed Zip-Slip (../, sciezki absolutne, dyski) oraz Zip-Bomb (max 500 plikow, 120 MB)
-    ps := "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; "
-        . "$dest=[System.IO.Path]::GetFullPath('" dEsc "'); if(-not $dest.EndsWith('\')){$dest+='\'}; "
-        . "$z=[System.IO.Compression.ZipFile]::OpenRead('" zEsc "'); "
-        . "try { "
-        . "if($z.Entries.Count -gt 500){ throw 'Too many entries' }; "
-        . "$tot=0L; $buf=New-Object byte[] 65536; "
-        . "foreach($e in $z.Entries){ "
-        . "$n=$e.FullName; if([string]::IsNullOrEmpty($n)){ continue }; "
-        . "if($n -match '[\x00-\x1F]' -or $n.Contains(':') -or $n.StartsWith('/') -or $n.StartsWith('\') -or $n -match '(^|[\\/])\.\.([\\/]|$)'){ throw 'Unsafe zip entry' }; "
-        . "$tp=[System.IO.Path]::GetFullPath([System.IO.Path]::Combine($dest, $n)); "
-        . "if(-not $tp.StartsWith($dest, [System.StringComparison]::OrdinalIgnoreCase)){ throw 'Zip slip blocked' }; "
-        . "if($n.EndsWith('/') -or $n.EndsWith('\')){ [System.IO.Directory]::CreateDirectory($tp) | Out-Null; continue }; "
-        . "$pd=[System.IO.Path]::GetDirectoryName($tp); if($pd){ [System.IO.Directory]::CreateDirectory($pd) | Out-Null }; "
-        . "$in=$e.Open(); $out=[System.IO.File]::Open($tp,[System.IO.FileMode]::Create,[System.IO.FileAccess]::Write); "
-        . "try { while(($read=$in.Read($buf,0,$buf.Length)) -gt 0){ $tot+=$read; if($tot -gt 125829120){ throw 'Zip bomb blocked' }; $out.Write($buf,0,$read) } } finally { $out.Dispose(); $in.Dispose() } "
-        . "} } finally { $z.Dispose() }"
-    enc := KodujBase64UTF16(ps)
-    if (enc = "") {
+    psFile := A_Temp "\PCF_Unzip_" A_TickCount "_" Random(1000, 9999) ".ps1"
+    ps := "$ErrorActionPreference='Stop'`r`n"
+        . "Add-Type -AssemblyName System.IO.Compression`r`n"
+        . "Add-Type -AssemblyName System.IO.Compression.FileSystem`r`n"
+        . "$dest=[System.IO.Path]::GetFullPath('" dEsc "')`r`n"
+        . "if(-not $dest.EndsWith('\')){$dest+='\'}`r`n"
+        . "$z=[System.IO.Compression.ZipFile]::OpenRead('" zEsc "')`r`n"
+        . "try {`r`n"
+        . "  if($z.Entries.Count -gt 500){ throw 'Too many entries' }`r`n"
+        . "  $tot=0L; $buf=New-Object byte[] 65536`r`n"
+        . "  foreach($e in $z.Entries){`r`n"
+        . "    $n=$e.FullName; if([string]::IsNullOrEmpty($n)){ continue }`r`n"
+        . "    if($n -match '[\x00-\x1F]' -or $n.Contains(':') -or $n.StartsWith('/') -or $n.StartsWith('\') -or $n -match '(^|[\\/])\.\.([\\/]|$)'){ throw 'Unsafe zip entry' }`r`n"
+        . "    $tp=[System.IO.Path]::GetFullPath([System.IO.Path]::Combine($dest, $n))`r`n"
+        . "    if(-not $tp.StartsWith($dest, [System.StringComparison]::OrdinalIgnoreCase)){ throw 'Zip slip blocked' }`r`n"
+        . "    if($n.EndsWith('/') -or $n.EndsWith('\')){ [System.IO.Directory]::CreateDirectory($tp) | Out-Null; continue }`r`n"
+        . "    $pd=[System.IO.Path]::GetDirectoryName($tp); if($pd){ [System.IO.Directory]::CreateDirectory($pd) | Out-Null }`r`n"
+        . "    $in=$e.Open(); $out=[System.IO.File]::Open($tp,[System.IO.FileMode]::Create,[System.IO.FileAccess]::Write)`r`n"
+        . "    try { while(($read=$in.Read($buf,0,$buf.Length)) -gt 0){ $tot+=$read; if($tot -gt 125829120){ throw 'Zip bomb blocked' }; $out.Write($buf,0,$read) } } finally { $out.Dispose(); $in.Dispose() }`r`n"
+        . "  }`r`n"
+        . "} finally { $z.Dispose() }`r`n"
+    try {
+        fPs := FileOpen(psFile, "w", "UTF-8")
+        fPs.Write(ps)
+        fPs.Close()
+        return (RunWait('powershell.exe -NoProfile -WindowStyle Hidden -File "' psFile '"', , "Hide") = 0)
+    } catch {
         return false
+    } finally {
+        if FileExist(psFile) {
+            try FileDelete(psFile)
+        }
     }
-    return (RunWait('powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ' enc, , "Hide") = 0)
 }
 
 UrlEncodeUTF8(str) {
@@ -5151,7 +5183,7 @@ UruchomHarvestCDP(storeInfo) {
         fPs.Close()
         skanCdpPid := 0
         skanCdpStartTick := A_TickCount
-        Run('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' skanCdpKat '\harvest.ps1"', , "Hide", &skanCdpPid)
+        Run('powershell.exe -NoProfile -WindowStyle Hidden -File "' skanCdpKat '\harvest.ps1"', , "Hide", &skanCdpPid)
         return true
     } catch {
         skanCdpKat := ""
@@ -5161,154 +5193,228 @@ UruchomHarvestCDP(storeInfo) {
 }
 
 ZbudujSkryptHarvestCDP(workDir) {
-    b64 := ""
-    b64 .= "
-    (LTrim Join
-        JEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICdTaWxlbnRseUNvbnRpbnVlJwpbTmV0LlNlcnZpY2VQb2ludE1hbmFnZXJdOjpTZWN1cml0eVByb3RvY29sID0g
-        W05ldC5TZWN1cml0eVByb3RvY29sVHlwZV06OlRsczEyCiRXb3JrRGlyID0gJ19fV09SS0RJUl9fJwokSm9icyA9IEdldC1Db250ZW50IC1MaXRlcmFsUGF0
-        aCAoSm9pbi1QYXRoICRXb3JrRGlyICdoYXJ2ZXN0X2pvYnMuanNvbicpIC1SYXcgLUVuY29kaW5nIFVURjggfCBDb252ZXJ0RnJvbS1Kc29uCiRTdG9wRmxh
-        ZyA9IEpvaW4tUGF0aCAkV29ya0RpciAnc3RvcC5mbGFnJwokUHJvZmlsZURpciA9IEpvaW4tUGF0aCAkV29ya0RpciAncHJvZmlsZScKTmV3LUl0ZW0gLUl0
-        ZW1UeXBlIERpcmVjdG9yeSAtRm9yY2UgLVBhdGggJFByb2ZpbGVEaXIgfCBPdXQtTnVsbAoKZnVuY3Rpb24gV3JpdGUtQXRvbWljKFtzdHJpbmddJFBhdGgs
-        IFtzdHJpbmddJFRleHQpIHsKICAgICR0ID0gJFBhdGggKyAnLnRtcCcKICAgIFtTeXN0ZW0uSU8uRmlsZV06OldyaXRlQWxsVGV4dCgkdCwgJFRleHQsIFtT
-        eXN0ZW0uVGV4dC5VVEY4RW5jb2RpbmddOjpuZXcoJGZhbHNlKSkKICAgIE1vdmUtSXRlbSAtTGl0ZXJhbFBhdGggJHQgLURlc3RpbmF0aW9uICRQYXRoIC1G
-        b3JjZQp9CgokTGlzdGVuZXIgPSBbU3lzdGVtLk5ldC5Tb2NrZXRzLlRjcExpc3RlbmVyXTo6bmV3KFtTeXN0ZW0uTmV0LklQQWRkcmVzc106Okxvb3BiYWNr
-        LCAwKQokTGlzdGVuZXIuU3RhcnQoKQokUG9ydCA9ICRMaXN0ZW5lci5Mb2NhbEVuZHBvaW50LlBvcnQKJExpc3RlbmVyLlN0b3AoKQoKJHEgPSBbY2hhcl0z
-        NAokYXJnUGFydHMgPSBAKAogICAgJy0tcmVtb3RlLWRlYnVnZ2luZy1wb3J0PScgKyAkUG9ydCwKICAgICctLXVzZXItZGF0YS1kaXI9JyArICRxICsgJFBy
-        b2ZpbGVEaXIgKyAkcSwKICAgICctLXdpbmRvdy1zaXplPTEyODAsODAwJywKICAgICctLWxhbmc9cGwtUEwnLAogICAgJy0tbm8tZmlyc3QtcnVuJywKICAg
-        ICctLW5vLWRlZmF1bHQtYnJvd3Nlci1jaGVjaycsCiAgICAnLS1kaXNhYmxlLXBvcHVwLWJsb2NraW5nJywKICAgICctLWRpc2FibGUtYmxpbmstZmVhdHVy
-        ZXM9QXV0b21hdGlvbkNvbnRyb2xsZWQnLAogICAgJy0taGVhZGxlc3M9bmV3JywKICAgICdhYm91dDpibGFuaycKKQokQnJvd3NlclByb2MgPSBTdGFydC1Q
-        cm9jZXNzIC1GaWxlUGF0aCAkSm9icy5icm93c2VyIC1Bcmd1bWVudExpc3QgKCRhcmdQYXJ0cyAtam9pbiAnICcpIC1QYXNzVGhydQoKJFdzVXJsID0gJycK
-        Zm9yICgkdyA9IDA7ICR3IC1sdCA0ODsgJHcrKykgewogICAgaWYgKFRlc3QtUGF0aCAtTGl0ZXJhbFBhdGggJFN0b3BGbGFnKSB7IGJyZWFrIH0KICAgIFN0
-        YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgMjIwCiAgICB0cnkgewogICAgICAgICR0YWJzID0gSW52b2tlLVJlc3RNZXRob2QgLVVyaSAoJ2h0dHA6Ly8xMjcu
-        MC4wLjE6JyArICRQb3J0ICsgJy9qc29uL2xpc3QnKSAtVGltZW91dFNlYyAyCiAgICAgICAgJHBnID0gJHRhYnMgfCBXaGVyZS1PYmplY3QgeyAkXy50eXBl
-        IC1lcSAncGFnZScgLWFuZCAkXy53ZWJTb2NrZXREZWJ1Z2dlclVybCB9IHwgU2VsZWN0LU9iamVjdCAtRmlyc3QgMQogICAgICAgIGlmICgkcGcpIHsgJFdz
-        VXJsID0gJHBnLndlYlNvY2tldERlYnVnZ2VyVXJsOyBicmVhayB9CiAgICB9IGNhdGNoIHt9Cn0KCiRyZXN1bHRzID0gTmV3LU9iamVjdCBTeXN0ZW0uQ29s
-        bGVjdGlvbnMuR2VuZXJpYy5MaXN0W29iamVjdF0KaWYgKC1ub3QgJFdzVXJsKSB7CiAgICBXcml0ZS1BdG9taWMgKEpvaW4tUGF0aCAkV29ya0RpciAnaGFy
-        dmVzdF9vdXQuanNvbicpIChAe3BhZ2VzPUAoKX0gfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3MpCiAgICBXcml0ZS1BdG9taWMgKEpvaW4tUGF0aCAkV29y
-        a0RpciAnaGFydmVzdF9kb25lLmZsYWcnKSAnb2snCiAgICB0cnkgeyBpZiAoJEJyb3dzZXJQcm9jIC1hbmQgLW5vdCAkQnJvd3NlclByb2MuSGFzRXhpdGVk
-        KSB7ICYgdGFza2tpbGwuZXhlIC9GIC9UIC9QSUQgJEJyb3dzZXJQcm9jLklkIDI+JG51bGwgfCBPdXQtTnVsbCB9IH0gY2F0Y2gge30KICAgIGV4aXQgMAp9
-        CgokV3MgPSBbU3lzdGVtLk5ldC5XZWJTb2NrZXRzLkNsaWVudFdlYlNvY2tldF06Om5ldygpCnRyeSB7CiAgICAkV3MuQ29ubmVjdEFzeW5jKFtVcmldJFdz
-        VXJsLCBbU3lzdGVtLlRocmVhZGluZy5DYW5jZWxsYXRpb25Ub2tlbl06Ok5vbmUpLkdldEF3YWl0ZXIoKS5HZXRSZXN1bHQoKQp9IGNhdGNoIHsKICAgIFdy
-        aXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdoYXJ2ZXN0X291dC5qc29uJykgKEB7cGFnZXM9QCgpfSB8IENvbnZlcnRUby1Kc29uIC1Db21wcmVz
-        cykKICAgIFdyaXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdoYXJ2ZXN0X2RvbmUuZmxhZycpICdvaycKICAgIHRyeSB7IGlmICgkQnJvd3NlclBy
-        b2MgLWFuZCAtbm90ICRCcm93c2VyUHJvYy5IYXNFeGl0ZWQpIHsgJiB0YXNra2lsbC5leGUgL0YgL1QgL1BJRCAkQnJvd3NlclByb2MuSWQgMj4kbnVsbCB8
-        IE91dC1OdWxsIH0gfSBjYXRjaCB7fQogICAgZXhpdCAwCn0KCiRzY3JpcHQ6Q21kSWQgPSAwCmZ1bmN0aW9uIFNlbmQtQ0RQKFtzdHJpbmddJE1ldGhvZCwg
-        W2hhc2h0YWJsZV0kUGFyYW1zID0gQHt9LCBbaW50XSRUaW1lb3V0TXMgPSAxMDAwMCkgewogICAgaWYgKCRXcy5TdGF0ZSAtbmUgW1N5c3RlbS5OZXQuV2Vi
-    )"
-    b64 .= "
-    (LTrim Join
-        U29ja2V0cy5XZWJTb2NrZXRTdGF0ZV06Ok9wZW4pIHsgcmV0dXJuICRudWxsIH0KICAgICRzY3JpcHQ6Q21kSWQrKwogICAgJGlkID0gJHNjcmlwdDpDbWRJ
-        ZAogICAgJHBheWxvYWQgPSAoQHtpZD0kaWQ7IG1ldGhvZD0kTWV0aG9kOyBwYXJhbXM9JFBhcmFtc30gfCBDb252ZXJ0VG8tSnNvbiAtRGVwdGggOCAtQ29t
-        cHJlc3MpCiAgICAkYnl0ZXMgPSBbU3lzdGVtLlRleHQuRW5jb2RpbmddOjpVVEY4LkdldEJ5dGVzKCRwYXlsb2FkKQogICAgJGN0cyA9IFtTeXN0ZW0uVGhy
-        ZWFkaW5nLkNhbmNlbGxhdGlvblRva2VuU291cmNlXTo6bmV3KCRUaW1lb3V0TXMpCiAgICAkc3cgPSBbU3lzdGVtLkRpYWdub3N0aWNzLlN0b3B3YXRjaF06
-        OlN0YXJ0TmV3KCkKICAgIHRyeSB7CiAgICAgICAgJFdzLlNlbmRBc3luYyhbQXJyYXlTZWdtZW50W2J5dGVdXTo6bmV3KCRieXRlcyksIFtTeXN0ZW0uTmV0
-        LldlYlNvY2tldHMuV2ViU29ja2V0TWVzc2FnZVR5cGVdOjpUZXh0LCAkdHJ1ZSwgJGN0cy5Ub2tlbikuR2V0QXdhaXRlcigpLkdldFJlc3VsdCgpCiAgICAg
-        ICAgJGJ1ZiA9IE5ldy1PYmplY3QgYnl0ZVtdIDY1NTM2CiAgICAgICAgd2hpbGUgKCRzdy5FbGFwc2VkTWlsbGlzZWNvbmRzIC1sdCAkVGltZW91dE1zKSB7
-        CiAgICAgICAgICAgICRtcyA9IE5ldy1PYmplY3QgU3lzdGVtLklPLk1lbW9yeVN0cmVhbQogICAgICAgICAgICBkbyB7CiAgICAgICAgICAgICAgICAkciA9
-        ICRXcy5SZWNlaXZlQXN5bmMoW0FycmF5U2VnbWVudFtieXRlXV06Om5ldygkYnVmKSwgJGN0cy5Ub2tlbikuR2V0QXdhaXRlcigpLkdldFJlc3VsdCgpCiAg
-        ICAgICAgICAgICAgICBpZiAoJHIuTWVzc2FnZVR5cGUgLWVxIFtTeXN0ZW0uTmV0LldlYlNvY2tldHMuV2ViU29ja2V0TWVzc2FnZVR5cGVdOjpDbG9zZSkg
-        eyAkbXMuRGlzcG9zZSgpOyByZXR1cm4gJG51bGwgfQogICAgICAgICAgICAgICAgaWYgKCRyLkNvdW50IC1ndCAwKSB7ICRtcy5Xcml0ZSgkYnVmLCAwLCAk
-        ci5Db3VudCkgfQogICAgICAgICAgICB9IHdoaWxlICgtbm90ICRyLkVuZE9mTWVzc2FnZSkKICAgICAgICAgICAgJHR4dCA9IFtTeXN0ZW0uVGV4dC5FbmNv
-        ZGluZ106OlVURjguR2V0U3RyaW5nKCRtcy5Ub0FycmF5KCkpCiAgICAgICAgICAgICRtcy5EaXNwb3NlKCkKICAgICAgICAgICAgdHJ5IHsKICAgICAgICAg
-        ICAgICAgICRvYmogPSAkdHh0IHwgQ29udmVydEZyb20tSnNvbgogICAgICAgICAgICAgICAgaWYgKCRvYmouaWQgLWVxICRpZCkgeyByZXR1cm4gJG9iai5y
-        ZXN1bHQgfQogICAgICAgICAgICB9IGNhdGNoIHt9CiAgICAgICAgfQogICAgfSBjYXRjaCB7fSBmaW5hbGx5IHsgJGN0cy5EaXNwb3NlKCkgfQogICAgcmV0
-        dXJuICRudWxsCn0KCmZ1bmN0aW9uIEV2YWwtSlMoW3N0cmluZ10kRXhwcikgewogICAgJHIgPSBTZW5kLUNEUCAnUnVudGltZS5ldmFsdWF0ZScgQHsgZXhw
-        cmVzc2lvbiA9ICRFeHByOyByZXR1cm5CeVZhbHVlID0gJHRydWU7IGF3YWl0UHJvbWlzZSA9ICR0cnVlIH0KICAgIGlmICgkciAtYW5kICRyLnJlc3VsdCkg
-        eyByZXR1cm4gJHIucmVzdWx0LnZhbHVlIH0KICAgIHJldHVybiAkbnVsbAp9CgpTZW5kLUNEUCAnUGFnZS5hZGRTY3JpcHRUb0V2YWx1YXRlT25OZXdEb2N1
-        bWVudCcgQHsgc291cmNlID0gJ09iamVjdC5kZWZpbmVQcm9wZXJ0eShuYXZpZ2F0b3IsIndlYmRyaXZlciIse2dldDooKT0+dW5kZWZpbmVkfSk7d2luZG93
-        LmNocm9tZT13aW5kb3cuY2hyb21lfHx7cnVudGltZTp7fX07T2JqZWN0LmRlZmluZVByb3BlcnR5KG5hdmlnYXRvciwibGFuZ3VhZ2VzIix7Z2V0OigpPT5b
-        InBsLVBMIiwicGwiLCJlbi1VUyIsImVuIl19KTsnIH0gfCBPdXQtTnVsbAokdWFTdHIgPSAnJwp0cnkgewogICAgJGJWZXIgPSBTZW5kLUNEUCAnQnJvd3Nl
-        ci5nZXRWZXJzaW9uJyBAe30gNDAwMAogICAgaWYgKCRiVmVyIC1hbmQgJGJWZXIudXNlckFnZW50KSB7ICR1YVN0ciA9IChbc3RyaW5nXSRiVmVyLnVzZXJB
-        Z2VudCkgLXJlcGxhY2UgJ0hlYWRsZXNzQ2hyb21lLycsICdDaHJvbWUvJyB9Cn0gY2F0Y2gge30KaWYgKCR1YVN0cikgewogICAgU2VuZC1DRFAgJ05ldHdv
-        cmsuc2V0VXNlckFnZW50T3ZlcnJpZGUnIEB7IHVzZXJBZ2VudCA9ICR1YVN0cjsgYWNjZXB0TGFuZ3VhZ2UgPSAncGwtUEwscGw7cT0wLjksZW4tVVM7cT0w
-        LjgnIH0gfCBPdXQtTnVsbAp9IGVsc2UgewogICAgU2VuZC1DRFAgJ05ldHdvcmsuc2V0VXNlckFnZW50T3ZlcnJpZGUnIEB7IHVzZXJBZ2VudCA9ICdNb3pp
-        bGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDsgeDY0KSBBcHBsZVdlYktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTM2LjAu
-        MC4wIFNhZmFyaS81MzcuMzYnOyBhY2NlcHRMYW5ndWFnZSA9ICdwbC1QTCxwbDtxPTAuOSxlbi1VUztxPTAuOCcgfSB8IE91dC1OdWxsCn0KCiRKc0V4dHJh
-        Y3RQYWdlID0gQCcKKGZ1bmN0aW9uKCl7CiAgdmFyIHRpdGxlID0gKGRvY3VtZW50LnRpdGxlIHx8ICIiKS50cmltKCk7CiAgdmFyIGJvZHlUeHQgPSAoZG9j
-        dW1lbnQuYm9keSA/IGRvY3VtZW50LmJvZHkuaW5uZXJUZXh0IDogIiIpIHx8ICIiOwogIHZhciBsb3cgPSAodGl0bGUgKyAiICIgKyBib2R5VHh0LnNsaWNl
-        KDAsIDE1MDApKS50b0xvd2VyQ2FzZSgpOwogIGlmICgvKGp1c3QgYSBtb21lbnR8YXR0ZW50aW9uIHJlcXVpcmVkfHZlcmlmeSB5b3UgYXJlIGh1bWFufGNo
-    )"
-    b64 .= "
-    (LTrim Join
-        ZWNraW5nIHlvdXIgYnJvd3Nlcnx3ZXJ5ZmlrdWplbXkgY3p5IG5pZSBqZXN0ZcWbIGJvdGVtfGFjY2VzcyBkZW5pZWR8NDAzIGZvcmJpZGRlbikvLnRlc3Qo
-        bG93KSkgewogICAgcmV0dXJuICIiOwogIH0KICB2YXIgYXR0cnMgPSBbXTsKICB2YXIgbm9kZXMgPSBkb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCJbZGF0
-        YS1jb2RlXSxbZGF0YS1jb3Vwb25dLFtkYXRhLWNvdXBvbi1jb2RlXSxbZGF0YS12b3VjaGVyXSxbZGF0YS12b3VjaGVyLWNvZGVdLFtkYXRhLWNsaXBib2Fy
-        ZC10ZXh0XSxbZGF0YS1jbGlwYm9hcmQtY29kZV0sW2RhdGEtcHJvbW8tY29kZV0sW2RhdGEtcHJvbW9dLFtkYXRhLWNvcHktY29kZTFdLFtkYXRhLWNvcHkt
-        Y29kZTJdLFtkYXRhLWNvcHktY29kZV0sW2RhdGEtb2ZmZXItY29kZV0iKTsKICBmb3IgKHZhciBuIG9mIG5vZGVzKSB7CiAgICB2YXIgdiA9IChuLmdldEF0
-        dHJpYnV0ZSgiZGF0YS1jb2RlIikgfHwgbi5nZXRBdHRyaWJ1dGUoImRhdGEtY291cG9uIikgfHwgbi5nZXRBdHRyaWJ1dGUoImRhdGEtY291cG9uLWNvZGUi
-        KSB8fCBuLmdldEF0dHJpYnV0ZSgiZGF0YS12b3VjaGVyIikgfHwgbi5nZXRBdHRyaWJ1dGUoImRhdGEtdm91Y2hlci1jb2RlIikgfHwgbi5nZXRBdHRyaWJ1
-        dGUoImRhdGEtY2xpcGJvYXJkLXRleHQiKSB8fCBuLmdldEF0dHJpYnV0ZSgiZGF0YS1jbGlwYm9hcmQtY29kZSIpIHx8IG4uZ2V0QXR0cmlidXRlKCJkYXRh
-        LXByb21vLWNvZGUiKSB8fCBuLmdldEF0dHJpYnV0ZSgiZGF0YS1wcm9tbyIpIHx8IG4uZ2V0QXR0cmlidXRlKCJkYXRhLWNvcHktY29kZTEiKSB8fCBuLmdl
-        dEF0dHJpYnV0ZSgiZGF0YS1jb3B5LWNvZGUyIikgfHwgbi5nZXRBdHRyaWJ1dGUoImRhdGEtY29weS1jb2RlIikgfHwgbi5nZXRBdHRyaWJ1dGUoImRhdGEt
-        b2ZmZXItY29kZSIpIHx8ICIiKS50cmltKCk7CiAgICBpZiAodiAmJiB2Lmxlbmd0aCA+PSAzICYmIHYubGVuZ3RoIDw9IDI4ICYmICEvXmh0dHBzPzovaS50
-        ZXN0KHYpKSB7CiAgICAgIHZhciBjdHggPSAobi5nZXRBdHRyaWJ1dGUoImRhdGEtdGl0bGUiKSB8fCBuLmdldEF0dHJpYnV0ZSgidGl0bGUiKSB8fCAobi5w
-        YXJlbnRFbGVtZW50ID8gbi5wYXJlbnRFbGVtZW50LmlubmVyVGV4dCA6ICIiKSB8fCAiIikucmVwbGFjZSgvXHMrL2csICIgIikudHJpbSgpLnNsaWNlKDAs
-        IDIwMCk7CiAgICAgIGF0dHJzLnB1c2goIktPRF9BVFJZQlVUOiAiICsgdiArICIgfCAiICsgY3R4KTsKICAgIH0KICAgIGlmIChhdHRycy5sZW5ndGggPj0g
-        NDApIGJyZWFrOwogIH0KICB2YXIgYm94SGl0cyA9IFtdOwogIHZhciBiTm9kZXMgPSBkb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCJjb2RlLCBrYmQsIC5j
-        b3Vwb24tY29kZSwgLnByb21vLWNvZGUsIC52b3VjaGVyLWNvZGUiKTsKICBmb3IgKHZhciBibiBvZiBiTm9kZXMpIHsKICAgIHZhciBidCA9IChibi50ZXh0
-        Q29udGVudCB8fCAiIikudHJpbSgpOwogICAgaWYgKGJ0ICYmIGJ0Lmxlbmd0aCA+PSAzICYmIGJ0Lmxlbmd0aCA8PSAyNiAmJiAvXltBLVphLXowLTldW0Et
-        WmEtejAtOV8tXSokLy50ZXN0KGJ0KSkgewogICAgICB2YXIgcEN0eCA9IChibi5wYXJlbnRFbGVtZW50ICYmIGJuLnBhcmVudEVsZW1lbnQucGFyZW50RWxl
-        bWVudCA/IGJuLnBhcmVudEVsZW1lbnQucGFyZW50RWxlbWVudC5pbm5lclRleHQgOiAoYm4ucGFyZW50RWxlbWVudCA/IGJuLnBhcmVudEVsZW1lbnQuaW5u
-        ZXJUZXh0IDogIiIpKS5yZXBsYWNlKC9ccysvZywgIiAiKS50cmltKCkuc2xpY2UoMCwgMTgwKTsKICAgICAgYm94SGl0cy5wdXNoKCJLT0RfQk9YOiAiICsg
-        YnQgKyAiIHwgIiArIHBDdHgpOwogICAgfQogICAgaWYgKGJveEhpdHMubGVuZ3RoID49IDM1KSBicmVhazsKICB9CiAgdmFyIGpzb25IaXRzID0gW107CiAg
-        dmFyIHNjcmlwdHMgPSBkb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCJzY3JpcHQjX19ORVhUX0RBVEFfXyxzY3JpcHRbdHlwZT0nYXBwbGljYXRpb24vbGQr
-        anNvbiddLHNjcmlwdCIpOwogIHZhciBqUmUgPSAvIig/OmNvdXBvbkNvZGV8dm91Y2hlckNvZGV8cHJvbW9Db2RlfGRpc2NvdW50Q29kZXxjb3Vwb25fY29k
-        ZXxwcm9tb19jb2RlfHZvdWNoZXJfY29kZSkiXHMqOlxzKiIoW0EtWmEtejAtOV8qLV17MywyOH0pIi9nOwogIHZhciByc2NSZSA9IC9cXCJjb2RlXFwiXHMq
-        OlxzKlxcIihbQS1aYS16MC05Xy1dezMsMjh9KVxcIi9nOwogIHZhciBjYXBSZSA9IC8iY2FwdGlvbiJccyo6XHMqIihbXiJdezEwLDI0MH0pIi9nOwogIGZv
-        ciAodmFyIHNjIG9mIHNjcmlwdHMpIHsKICAgIHZhciBzdCA9IHNjLnRleHRDb250ZW50IHx8ICIiOwogICAgaWYgKCFzdCB8fCBzdC5sZW5ndGggPiA0NTAw
-        MDApIGNvbnRpbnVlOwogICAgalJlLmxhc3RJbmRleCA9IDA7CiAgICB2YXIgam07CiAgICB3aGlsZSAoKGptID0galJlLmV4ZWMoc3QpKSAhPT0gbnVsbCkg
-        ewogICAgICB2YXIgc24gPSBzdC5zbGljZShNYXRoLm1heCgwLCBqbS5pbmRleCAtIDIyMCksIE1hdGgubWluKHN0Lmxlbmd0aCwgam0uaW5kZXggKyAyNjAp
-        KTsKICAgICAgaWYgKC8iKD86aXNFeHBpcmVkfGV4cGlyZWQpIlxzKjpccyp0cnVlfCIoPzppc0FjdGl2ZXxhY3RpdmUpIlxzKjpccypmYWxzZS9pLnRlc3Qo
-        c24pKSBjb250aW51ZTsKICAgICAganNvbkhpdHMucHVzaCgiS09EX0pTT046ICIgKyBqbVsxXSArICIgfCAiICsgc24ucmVwbGFjZSgvXHMrL2csICIgIiku
-    )"
-    b64 .= "
-    (LTrim Join
-        c2xpY2UoMCwgMTQwKSk7CiAgICAgIGlmIChqc29uSGl0cy5sZW5ndGggPj0gMzUpIGJyZWFrOwogICAgfQogICAgaWYgKHN0LmluZGV4T2YoJ1xcImNvZGVc
-        XCInKSAhPT0gLTEgJiYganNvbkhpdHMubGVuZ3RoIDwgMzUpIHsKICAgICAgcnNjUmUubGFzdEluZGV4ID0gMDsKICAgICAgdmFyIHJtOwogICAgICB3aGls
-        ZSAoKHJtID0gcnNjUmUuZXhlYyhzdCkpICE9PSBudWxsKSB7CiAgICAgICAgdmFyIHJzbiA9IHN0LnNsaWNlKE1hdGgubWF4KDAsIHJtLmluZGV4IC0gMjQw
-        KSwgTWF0aC5taW4oc3QubGVuZ3RoLCBybS5pbmRleCArIDI2MCkpOwogICAgICAgIGlmICgvXFwic3RhdHVzXFwiOlxcIig/OmV4cGlyZWR8aW5hY3RpdmUp
-        fFxcInR5cGVcXCI6XFwiKD86ZGVhbHxwcm9tb3xvZmZlcikvaS50ZXN0KHJzbikpIGNvbnRpbnVlOwogICAgICAgIGpzb25IaXRzLnB1c2goIktPRF9KU09O
-        OiAiICsgcm1bMV0gKyAiIHwgIiArIHJzbi5yZXBsYWNlKC9ccysvZywgIiAiKS5zbGljZSgwLCAxNDApKTsKICAgICAgICBpZiAoanNvbkhpdHMubGVuZ3Ro
-        ID49IDM1KSBicmVhazsKICAgICAgfQogICAgfQogICAgaWYgKHN0LmluZGV4T2YoJyJjYXB0aW9uIicpICE9PSAtMSAmJiBqc29uSGl0cy5sZW5ndGggPCAz
-        NSkgewogICAgICBjYXBSZS5sYXN0SW5kZXggPSAwOwogICAgICB2YXIgY207CiAgICAgIHdoaWxlICgoY20gPSBjYXBSZS5leGVjKHN0KSkgIT09IG51bGwp
-        IHsKICAgICAgICB2YXIgY3AgPSBjbVsxXTsKICAgICAgICB2YXIgY2MgPSBjcC5tYXRjaCgvKD86cHJvbW98Y291cG9ufGRpc2NvdW50fHZvdWNoZXIpXHMr
-        Y29kZVxzKyhbQS1aMC05XVtBLVowLTlfLV17MywyNH0pXGIvKTsKICAgICAgICBpZiAoY2MpIGpzb25IaXRzLnB1c2goIktPRF9KU09OOiAiICsgY2NbMV0g
-        KyAiIHwgIiArIGNwLnNsaWNlKDAsIDE0MCkpOwogICAgICAgIGlmIChqc29uSGl0cy5sZW5ndGggPj0gMzUpIGJyZWFrOwogICAgICB9CiAgICB9CiAgICBp
-        ZiAoanNvbkhpdHMubGVuZ3RoID49IDM1KSBicmVhazsKICB9CiAgdmFyIGN1dFJlID0gLyh3eWdhc8WCZSBrdXBvbnl8d3lnYXPFgnkgW15cbl17MCwzMH1y
-        YWJhdHxhcmNoaXdhbG5lIGt1cG9ueXxwcnplZGF3bmlvbmUga3Vwb255fG5pZWFrdHl3bmUga29keXxrdMOzcmUganXFvCB3eWdhc8WCeXxtb8W8ZXN6IHRl
-        xbwgcG9sdWJpxId8ZXhwaXJlZCBjb3Vwb25zfGV4cGlyZWQgY29kZXN8ZXhwaXJlZCBvZmZlcnN8cHJldmlvdXNseSBmZWF0dXJlZHxyZWNlbnRseSBleHBp
-        cmVkfG1vcmUgc3RvcmVzIHRvIHNhdmV8c2ltaWxhciBzdG9yZXN8cmVsYXRlZCBzdG9yZXN8cG9kb2JuZSBza2xlcHl8aW5uZSBza2xlcHkpL2k7CiAgdmFy
-        IG0gPSBjdXRSZS5leGVjKGJvZHlUeHQpOwogIGlmIChtICYmIG0uaW5kZXggPiAzNTApIHsgYm9keVR4dCA9IGJvZHlUeHQuc2xpY2UoMCwgbS5pbmRleCk7
-        IH0KICBib2R5VHh0ID0gYm9keVR4dC5yZXBsYWNlKC9bIFx0XSsvZywgIiAiKS5yZXBsYWNlKC9cbnszLH0vZywgIlxuXG4iKS50cmltKCkuc2xpY2UoMCwg
-        ODIwMCk7CiAgdmFyIG91dCA9ICJUWVRVTDogIiArIHRpdGxlICsgIlxuIjsKICBpZiAoanNvbkhpdHMubGVuZ3RoID4gMCkgb3V0ICs9IGpzb25IaXRzLmpv
-        aW4oIlxuIikgKyAiXG4iOwogIGlmIChhdHRycy5sZW5ndGggPiAwKSBvdXQgKz0gYXR0cnMuam9pbigiXG4iKSArICJcbiI7CiAgaWYgKGJveEhpdHMubGVu
-        Z3RoID4gMCkgb3V0ICs9IGJveEhpdHMuam9pbigiXG4iKSArICJcbiI7CiAgb3V0ICs9IGJvZHlUeHQ7CiAgcmV0dXJuIG91dDsKfSkoKQonQAoKdHJ5IHsK
-        ICAgIGZvcmVhY2ggKCR1IGluIEAoJEpvYnMudXJscykpIHsKICAgICAgICBpZiAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkU3RvcEZsYWcpIHsgYnJlYWsg
-        fQogICAgICAgIFNlbmQtQ0RQICdQYWdlLm5hdmlnYXRlJyBAeyB1cmwgPSAkdS51cmwgfSA4MDAwIHwgT3V0LU51bGwKICAgICAgICAkc3cgPSBbU3lzdGVt
-        LkRpYWdub3N0aWNzLlN0b3B3YXRjaF06OlN0YXJ0TmV3KCkKICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDY1MAogICAgICAgIHdoaWxlICgk
-        c3cuRWxhcHNlZE1pbGxpc2Vjb25kcyAtbHQgODUwMCkgewogICAgICAgICAgICBpZiAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkU3RvcEZsYWcpIHsgYnJl
-        YWsgfQogICAgICAgICAgICAkcnMgPSBbc3RyaW5nXShFdmFsLUpTICdkb2N1bWVudC5yZWFkeVN0YXRlJykKICAgICAgICAgICAgJGJsID0gW2ludF0oRXZh
-        bC1KUyAnZG9jdW1lbnQuYm9keT9kb2N1bWVudC5ib2R5LmlubmVyVGV4dC50cmltKCkubGVuZ3RoOjAnKQogICAgICAgICAgICAkdHQgPSBbc3RyaW5nXShF
-        dmFsLUpTICdkb2N1bWVudC50aXRsZXx8IiInKQogICAgICAgICAgICAkaXNDaGwgPSAoJHR0IC1tYXRjaCAnKD9pKShqdXN0IGEgbW9tZW50fGF0dGVudGlv
-        biByZXF1aXJlZHxjaGVja2luZyB5b3VyIGJyb3dzZXJ8d2VyeWZpa3VqZW15IGN6eSBuaWUgamVzdGXFmyknKQogICAgICAgICAgICBpZiAoJHJzIC1lcSAn
-        Y29tcGxldGUnIC1hbmQgJGJsIC1ndCAyMjAgLWFuZCAtbm90ICRpc0NobCkgeyBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDQ1MDsgYnJlYWsgfQogICAg
-        ICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDM1MAogICAgICAgIH0KICAgICAgICAkZmluYWxVcmwgPSBbc3RyaW5nXShFdmFsLUpTICdsb2Nh
-    )"
-    b64 .= "
-    (LTrim Join
-        dGlvbi5ocmVmfHwiIicpCiAgICAgICAgaWYgKC1ub3QgJGZpbmFsVXJsKSB7ICRmaW5hbFVybCA9IFtzdHJpbmddJHUudXJsIH0KICAgICAgICAkdHh0ID0g
-        W3N0cmluZ10oRXZhbC1KUyAkSnNFeHRyYWN0UGFnZSkKICAgICAgICBpZiAoJHR4dCAtYW5kICR0eHQuTGVuZ3RoIC1nZSAxNjApIHsKICAgICAgICAgICAg
-        JHJlc3VsdHMuQWRkKEB7IG5hbWUgPSBbc3RyaW5nXSR1Lm5hbWU7IHVybCA9ICRmaW5hbFVybDsgdGllciA9IFtzdHJpbmddJHUudGllcjsgdGV4dCA9ICR0
-        eHQgfSkKICAgICAgICB9CiAgICB9Cn0gZmluYWxseSB7CiAgICB0cnkgeyAkV3MuRGlzcG9zZSgpIH0gY2F0Y2gge30KICAgIHRyeSB7CiAgICAgICAgaWYg
-        KCRCcm93c2VyUHJvYyAtYW5kIC1ub3QgJEJyb3dzZXJQcm9jLkhhc0V4aXRlZCkgeyAmIHRhc2traWxsLmV4ZSAvRiAvVCAvUElEICRCcm93c2VyUHJvYy5J
-        ZCAyPiRudWxsIHwgT3V0LU51bGwgfQogICAgICAgIEdldC1DaW1JbnN0YW5jZSBXaW4zMl9Qcm9jZXNzIC1FcnJvckFjdGlvbiBTaWxlbnRseUNvbnRpbnVl
-        IHwgV2hlcmUtT2JqZWN0IHsgJF8uQ29tbWFuZExpbmUgLWFuZCAkXy5Db21tYW5kTGluZS5Db250YWlucygkUHJvZmlsZURpcikgfSB8IEZvckVhY2gtT2Jq
-        ZWN0IHsgU3RvcC1Qcm9jZXNzIC1JZCAkXy5Qcm9jZXNzSWQgLUZvcmNlIC1FcnJvckFjdGlvbiBTaWxlbnRseUNvbnRpbnVlIH0KICAgIH0gY2F0Y2gge30K
-        ICAgIFdyaXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdoYXJ2ZXN0X291dC5qc29uJykgKEB7IHBhZ2VzID0gQCgkcmVzdWx0cy5Ub0FycmF5KCkp
-        IH0gfCBDb252ZXJ0VG8tSnNvbiAtRGVwdGggNSAtQ29tcHJlc3MpCiAgICBXcml0ZS1BdG9taWMgKEpvaW4tUGF0aCAkV29ya0RpciAnaGFydmVzdF9kb25l
-        LmZsYWcnKSAnb2snCn0K
-    )"
-    ps := DekodujBase64UrlUTF8(b64)
+    ps := ""
+    ps .= "$ErrorActionPreference = 'SilentlyContinue'" ((1) ? "`n" : "")
+    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12" ((1) ? "`n" : "")
+    ps .= "$WorkDir = '__WORKDIR__'" ((1) ? "`n" : "")
+    ps .= "$Jobs = Get-Content -LiteralPath (Join-Path $WorkDir 'harvest_jobs.json') -Raw -Encoding UTF8 | ConvertFrom-Json" ((1) ? "`n" : "")
+    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'" ((1) ? "`n" : "")
+    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'" ((1) ? "`n" : "")
+    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Write-Atomic([string]$Path, [string]$Text) {" ((1) ? "`n" : "")
+    ps .= "    $t = $Path + '.tmp'" ((1) ? "`n" : "")
+    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))" ((1) ? "`n" : "")
+    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)" ((1) ? "`n" : "")
+    ps .= "$Listener.Start()" ((1) ? "`n" : "")
+    ps .= "$Port = $Listener.LocalEndpoint.Port" ((1) ? "`n" : "")
+    ps .= "$Listener.Stop()" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$q = [char]34" ((1) ? "`n" : "")
+    ps .= "$argParts = @(" ((1) ? "`n" : "")
+    ps .= "    '--remote-debugging-port=' + $Port," ((1) ? "`n" : "")
+    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q," ((1) ? "`n" : "")
+    ps .= "    '--window-size=1280,800'," ((1) ? "`n" : "")
+    ps .= "    '--lang=pl-PL'," ((1) ? "`n" : "")
+    ps .= "    '--no-first-run'," ((1) ? "`n" : "")
+    ps .= "    '--no-default-browser-check'," ((1) ? "`n" : "")
+    ps .= "    '--disable-popup-blocking'," ((1) ? "`n" : "")
+    ps .= "    '--disable-blink-features=AutomationControlled'," ((1) ? "`n" : "")
+    ps .= "    '--headless=new'," ((1) ? "`n" : "")
+    ps .= "    'about:blank'" ((1) ? "`n" : "")
+    ps .= ")" ((1) ? "`n" : "")
+    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList ($argParts -join ' ') -PassThru" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$WsUrl = ''" ((1) ? "`n" : "")
+    ps .= "for ($w = 0; $w -lt 48; $w++) {" ((1) ? "`n" : "")
+    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "    Start-Sleep -Milliseconds 220" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2" ((1) ? "`n" : "")
+    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1" ((1) ? "`n" : "")
+    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$results = New-Object System.Collections.Generic.List[object]" ((1) ? "`n" : "")
+    ps .= "if (-not $WsUrl) {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
+    ps .= "    exit 0" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()" ((1) ? "`n" : "")
+    ps .= "try {" ((1) ? "`n" : "")
+    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "} catch {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
+    ps .= "    exit 0" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$script:CmdId = 0" ((1) ? "`n" : "")
+    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 10000) {" ((1) ? "`n" : "")
+    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }" ((1) ? "`n" : "")
+    ps .= "    $script:CmdId++" ((1) ? "`n" : "")
+    ps .= "    $id = $script:CmdId" ((1) ? "`n" : "")
+    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 8 -Compress)" ((1) ? "`n" : "")
+    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)" ((1) ? "`n" : "")
+    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)" ((1) ? "`n" : "")
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "        $buf = New-Object byte[] 65536" ((1) ? "`n" : "")
+    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {" ((1) ? "`n" : "")
+    ps .= "            $ms = New-Object System.IO.MemoryStream" ((1) ? "`n" : "")
+    ps .= "            do {" ((1) ? "`n" : "")
+    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }" ((1) ? "`n" : "")
+    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }" ((1) ? "`n" : "")
+    ps .= "            } while (-not $r.EndOfMessage)" ((1) ? "`n" : "")
+    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())" ((1) ? "`n" : "")
+    ps .= "            $ms.Dispose()" ((1) ? "`n" : "")
+    ps .= "            try {" ((1) ? "`n" : "")
+    ps .= "                $obj = $txt | ConvertFrom-Json" ((1) ? "`n" : "")
+    ps .= "                if ($obj.id -eq $id) { return $obj.result }" ((1) ? "`n" : "")
+    ps .= "            } catch {}" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    } catch {} finally { $cts.Dispose() }" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Eval-JS([string]$Expr) {" ((1) ? "`n" : "")
+    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }" ((1) ? "`n" : "")
+    ps .= "    if ($r -and $r.result) { return $r.result.value }" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "$uaStr = ''" ((1) ? "`n" : "")
+    ps .= "try {" ((1) ? "`n" : "")
+    ps .= "    $bVer = Send-CDP 'Browser.getVersion' @{} 4000" ((1) ? "`n" : "")
+    ps .= "    if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }" ((1) ? "`n" : "")
+    ps .= "} catch {}" ((1) ? "`n" : "")
+    ps .= "if ($uaStr) {" ((1) ? "`n" : "")
+    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "} else {" ((1) ? "`n" : "")
+    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsExtractPage = @'" ((1) ? "`n" : "")
+    ps .= "(function(){" ((1) ? "`n" : "")
+    ps .= "  var title = (document.title || `"`").trim();" ((1) ? "`n" : "")
+    ps .= "  var bodyTxt = (document.body ? document.body.innerText : `"`") || `"`";" ((1) ? "`n" : "")
+    ps .= "  var low = (title + `" `" + bodyTxt.slice(0, 1500)).toLowerCase();" ((1) ? "`n" : "")
+    ps .= "  if (/(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jesteś botem|access denied|403 forbidden)/.test(low)) {" ((1) ? "`n" : "")
+    ps .= "    return `"`";" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var attrs = [];" ((1) ? "`n" : "")
+    ps .= "  var nodes = document.querySelectorAll(`"[data-code],[data-coupon],[data-coupon-code],[data-voucher],[data-voucher-code],[data-clipboard-text],[data-clipboard-code],[data-promo-code],[data-promo],[data-copy-code1],[data-copy-code2],[data-copy-code],[data-offer-code]`");" ((1) ? "`n" : "")
+    ps .= "  for (var n of nodes) {" ((1) ? "`n" : "")
+    ps .= "    var v = (n.getAttribute(`"data-code`") || n.getAttribute(`"data-coupon`") || n.getAttribute(`"data-coupon-code`") || n.getAttribute(`"data-voucher`") || n.getAttribute(`"data-voucher-code`") || n.getAttribute(`"data-clipboard-text`") || n.getAttribute(`"data-clipboard-code`") || n.getAttribute(`"data-promo-code`") || n.getAttribute(`"data-promo`") || n.getAttribute(`"data-copy-code1`") || n.getAttribute(`"data-copy-code2`") || n.getAttribute(`"data-copy-code`") || n.getAttribute(`"data-offer-code`") || `"`").trim();" ((1) ? "`n" : "")
+    ps .= "    if (v && v.length >= 3 && v.length <= 28 && !/^https?:/i.test(v)) {" ((1) ? "`n" : "")
+    ps .= "      var ctx = (n.getAttribute(`"data-title`") || n.getAttribute(`"title`") || (n.parentElement ? n.parentElement.innerText : `"`") || `"`").replace(/\s+/g, `" `").trim().slice(0, 200);" ((1) ? "`n" : "")
+    ps .= "      attrs.push(`"KOD_ATRYBUT: `" + v + `" | `" + ctx);" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if (attrs.length >= 40) break;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var boxHits = [];" ((1) ? "`n" : "")
+    ps .= "  var bNodes = document.querySelectorAll(`"code, kbd, .coupon-code, .promo-code, .voucher-code`");" ((1) ? "`n" : "")
+    ps .= "  for (var bn of bNodes) {" ((1) ? "`n" : "")
+    ps .= "    var bt = (bn.textContent || `"`").trim();" ((1) ? "`n" : "")
+    ps .= "    if (bt && bt.length >= 3 && bt.length <= 26 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(bt)) {" ((1) ? "`n" : "")
+    ps .= "      var pCtx = (bn.parentElement && bn.parentElement.parentElement ? bn.parentElement.parentElement.innerText : (bn.parentElement ? bn.parentElement.innerText : `"`")).replace(/\s+/g, `" `").trim().slice(0, 180);" ((1) ? "`n" : "")
+    ps .= "      boxHits.push(`"KOD_BOX: `" + bt + `" | `" + pCtx);" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if (boxHits.length >= 35) break;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var jsonHits = [];" ((1) ? "`n" : "")
+    ps .= "  var scripts = document.querySelectorAll(`"script#__NEXT_DATA__,script[type='application/ld+json'],script`");" ((1) ? "`n" : "")
+    ps .= "  var jRe = /`"(?:couponCode|voucherCode|promoCode|discountCode|coupon_code|promo_code|voucher_code)`"\s*:\s*`"([A-Za-z0-9_*-]{3,28})`"/g;" ((1) ? "`n" : "")
+    ps .= "  var rscRe = /\\`"code\\`"\s*:\s*\\`"([A-Za-z0-9_-]{3,28})\\`"/g;" ((1) ? "`n" : "")
+    ps .= "  var capRe = /`"caption`"\s*:\s*`"([^`"]{10,240})`"/g;" ((1) ? "`n" : "")
+    ps .= "  for (var sc of scripts) {" ((1) ? "`n" : "")
+    ps .= "    var st = sc.textContent || `"`";" ((1) ? "`n" : "")
+    ps .= "    if (!st || st.length > 450000) continue;" ((1) ? "`n" : "")
+    ps .= "    jRe.lastIndex = 0;" ((1) ? "`n" : "")
+    ps .= "    var jm;" ((1) ? "`n" : "")
+    ps .= "    while ((jm = jRe.exec(st)) !== null) {" ((1) ? "`n" : "")
+    ps .= "      var sn = st.slice(Math.max(0, jm.index - 220), Math.min(st.length, jm.index + 260));" ((1) ? "`n" : "")
+    ps .= "      if (/`"(?:isExpired|expired)`"\s*:\s*true|`"(?:isActive|active)`"\s*:\s*false/i.test(sn)) continue;" ((1) ? "`n" : "")
+    ps .= "      jsonHits.push(`"KOD_JSON: `" + jm[1] + `" | `" + sn.replace(/\s+/g, `" `").slice(0, 140));" ((1) ? "`n" : "")
+    ps .= "      if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if (st.indexOf('\\`"code\\`"') !== -1 && jsonHits.length < 35) {" ((1) ? "`n" : "")
+    ps .= "      rscRe.lastIndex = 0;" ((1) ? "`n" : "")
+    ps .= "      var rm;" ((1) ? "`n" : "")
+    ps .= "      while ((rm = rscRe.exec(st)) !== null) {" ((1) ? "`n" : "")
+    ps .= "        var rsn = st.slice(Math.max(0, rm.index - 240), Math.min(st.length, rm.index + 260));" ((1) ? "`n" : "")
+    ps .= "        if (/\\`"status\\`":\\`"(?:expired|inactive)|\\`"type\\`":\\`"(?:deal|promo|offer)/i.test(rsn)) continue;" ((1) ? "`n" : "")
+    ps .= "        jsonHits.push(`"KOD_JSON: `" + rm[1] + `" | `" + rsn.replace(/\s+/g, `" `").slice(0, 140));" ((1) ? "`n" : "")
+    ps .= "        if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if (st.indexOf('`"caption`"') !== -1 && jsonHits.length < 35) {" ((1) ? "`n" : "")
+    ps .= "      capRe.lastIndex = 0;" ((1) ? "`n" : "")
+    ps .= "      var cm;" ((1) ? "`n" : "")
+    ps .= "      while ((cm = capRe.exec(st)) !== null) {" ((1) ? "`n" : "")
+    ps .= "        var cp = cm[1];" ((1) ? "`n" : "")
+    ps .= "        var cc = cp.match(/(?:promo|coupon|discount|voucher)\s+code\s+([A-Z0-9][A-Z0-9_-]{3,24})\b/);" ((1) ? "`n" : "")
+    ps .= "        if (cc) jsonHits.push(`"KOD_JSON: `" + cc[1] + `" | `" + cp.slice(0, 140));" ((1) ? "`n" : "")
+    ps .= "        if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var cutRe = /(wygasłe kupony|wygasły [^\n]{0,30}rabat|archiwalne kupony|przedawnione kupony|nieaktywne kody|które już wygasły|możesz też polubić|expired coupons|expired codes|expired offers|previously featured|recently expired|more stores to save|similar stores|related stores|podobne sklepy|inne sklepy)/i;" ((1) ? "`n" : "")
+    ps .= "  var m = cutRe.exec(bodyTxt);" ((1) ? "`n" : "")
+    ps .= "  if (m && m.index > 350) { bodyTxt = bodyTxt.slice(0, m.index); }" ((1) ? "`n" : "")
+    ps .= "  bodyTxt = bodyTxt.replace(/[ \t]+/g, `" `").replace(/\n{3,}/g, `"\n\n`").trim().slice(0, 8200);" ((1) ? "`n" : "")
+    ps .= "  var out = `"TYTUL: `" + title + `"\n`";" ((1) ? "`n" : "")
+    ps .= "  if (jsonHits.length > 0) out += jsonHits.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
+    ps .= "  if (attrs.length > 0) out += attrs.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
+    ps .= "  if (boxHits.length > 0) out += boxHits.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
+    ps .= "  out += bodyTxt;" ((1) ? "`n" : "")
+    ps .= "  return out;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "try {" ((1) ? "`n" : "")
+    ps .= "    foreach ($u in @($Jobs.urls)) {" ((1) ? "`n" : "")
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "        Send-CDP 'Page.navigate' @{ url = $u.url } 8000 | Out-Null" ((1) ? "`n" : "")
+    ps .= "        $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
+    ps .= "        Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
+    ps .= "        while ($sw.ElapsedMilliseconds -lt 8500) {" ((1) ? "`n" : "")
+    ps .= "            if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "            $rs = [string](Eval-JS 'document.readyState')" ((1) ? "`n" : "")
+    ps .= "            $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
+    ps .= "            $tt = [string](Eval-JS 'document.title||`"`"')" ((1) ? "`n" : "")
+    ps .= "            $isChl = ($tt -match '(?i)(just a moment|attention required|checking your browser|weryfikujemy czy nie jesteś)')" ((1) ? "`n" : "")
+    ps .= "            if ($rs -eq 'complete' -and $bl -gt 220 -and -not $isChl) { Start-Sleep -Milliseconds 450; break }" ((1) ? "`n" : "")
+    ps .= "            Start-Sleep -Milliseconds 350" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        $finalUrl = [string](Eval-JS 'location.href||`"`"')" ((1) ? "`n" : "")
+    ps .= "        if (-not $finalUrl) { $finalUrl = [string]$u.url }" ((1) ? "`n" : "")
+    ps .= "        $txt = [string](Eval-JS $JsExtractPage)" ((1) ? "`n" : "")
+    ps .= "        if ($txt -and $txt.Length -ge 160) {" ((1) ? "`n" : "")
+    ps .= "            $results.Add(@{ name = [string]$u.name; url = $finalUrl; tier = [string]$u.tier; text = $txt })" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "} finally {" ((1) ? "`n" : "")
+    ps .= "    try { $Ws.Dispose() } catch {}" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{ pages = @($results.ToArray()) } | ConvertTo-Json -Depth 5 -Compress)" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((0) ? "`n" : "")
     return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
 }
 
@@ -6207,7 +6313,7 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
 
     weryfPid := 0
     try {
-        Run('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' weryfKat '\worker.ps1"', , "Hide", &weryfPid)
+        Run('powershell.exe -NoProfile -WindowStyle Hidden -File "' weryfKat '\worker.ps1"', , "Hide", &weryfPid)
     } catch as err {
         weryfWToku := false
         cele[1].status := "unverified"
@@ -6223,737 +6329,1105 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
 }
 
 ZbudujSkryptWeryfikacjiPS(workDir) {
-    b64 := ""
-    b64 .= "
-    (LTrim Join
-        JEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICdTaWxlbnRseUNvbnRpbnVlJwpbTmV0LlNlcnZpY2VQb2ludE1hbmFnZXJdOjpTZWN1cml0eVByb3RvY29sID0g
-        W05ldC5TZWN1cml0eVByb3RvY29sVHlwZV06OlRsczEyCiRXb3JrRGlyID0gJ19fV09SS0RJUl9fJwokSm9ic1BhdGggPSBKb2luLVBhdGggJFdvcmtEaXIg
-        J2pvYnMuanNvbicKdHJ5IHsgJEpvYnMgPSBHZXQtQ29udGVudCAtTGl0ZXJhbFBhdGggJEpvYnNQYXRoIC1SYXcgLUVuY29kaW5nIFVURjggfCBDb252ZXJ0
-        RnJvbS1Kc29uIH0gZmluYWxseSB7IHRyeSB7IFJlbW92ZS1JdGVtIC1MaXRlcmFsUGF0aCAkSm9ic1BhdGggLUZvcmNlIC1FcnJvckFjdGlvbiBTaWxlbnRs
-        eUNvbnRpbnVlIH0gY2F0Y2gge30gfQokU3RvcEZsYWcgPSBKb2luLVBhdGggJFdvcmtEaXIgJ3N0b3AuZmxhZycKJFByb2ZpbGVEaXIgPSBKb2luLVBhdGgg
-        JFdvcmtEaXIgJ3Byb2ZpbGUnCk5ldy1JdGVtIC1JdGVtVHlwZSBEaXJlY3RvcnkgLUZvcmNlIC1QYXRoICRQcm9maWxlRGlyIHwgT3V0LU51bGwKCmZ1bmN0
-        aW9uIFdyaXRlLUF0b21pYyhbc3RyaW5nXSRQYXRoLCBbc3RyaW5nXSRUZXh0KSB7CiAgICAkdCA9ICRQYXRoICsgJy50bXAnCiAgICBbU3lzdGVtLklPLkZp
-        bGVdOjpXcml0ZUFsbFRleHQoJHQsICRUZXh0LCBbU3lzdGVtLlRleHQuVVRGOEVuY29kaW5nXTo6bmV3KCRmYWxzZSkpCiAgICBNb3ZlLUl0ZW0gLUxpdGVy
-        YWxQYXRoICR0IC1EZXN0aW5hdGlvbiAkUGF0aCAtRm9yY2UKfQoKZnVuY3Rpb24gU2V0LVN0ZXAoW3N0cmluZ10kQ29kZSwgW2ludF0kSWR4LCBbaW50XSRU
-        b3RhbCwgW3N0cmluZ10kTXNnKSB7CiAgICBXcml0ZS1BdG9taWMgKEpvaW4tUGF0aCAkV29ya0RpciAnc3RhdGUuanNvbicpIChAe2NvZGU9JENvZGU7aWR4
-        PSRJZHg7dG90YWw9JFRvdGFsO3N0ZXA9JE1zZ30gfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3MpCn0KCmZ1bmN0aW9uIFNhdmUtUmVzKFtpbnRdJElkeCwg
-        W3N0cmluZ10kQ29kZSwgW3N0cmluZ10kU3RhdHVzLCBbc3RyaW5nXSRNc2csIFtzdHJpbmddJFNhdiwgW3N0cmluZ1tdXSRTdGVwcykgewogICAgV3JpdGUt
-        QXRvbWljIChKb2luLVBhdGggJFdvcmtEaXIgKCdyZXNfJyArICRJZHggKyAnLmpzb24nKSkgKEB7Y29kZT0kQ29kZTtzdGF0dXM9JFN0YXR1czttZXNzYWdl
-        PSRNc2c7c2F2aW5ncz0kU2F2O3N0ZXBzPUAoJFN0ZXBzKX0gfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3MpCn0KCmZ1bmN0aW9uIEludm9rZS1BaUpzb24o
-        W3N0cmluZ10kU3lzUHJvbXB0LCBbc3RyaW5nXSRVc2VyUHJvbXB0KSB7CiAgICBpZiAoLW5vdCAkSm9icy5haSAtb3IgLW5vdCAkSm9icy5haS5lbmFibGVk
-        KSB7IHJldHVybiAkbnVsbCB9CiAgICAkcHJvdiA9IChbc3RyaW5nXSRKb2JzLmFpLnByb3ZpZGVyKS5Ub0xvd2VyKCkKICAgICRrZXkgPSBbc3RyaW5nXSRK
-        b2JzLmFpLmFwaV9rZXkKICAgICRtb2RlbCA9IFtzdHJpbmddJEpvYnMuYWkubW9kZWwKICAgICRiYXNlVXJsID0gW3N0cmluZ10kSm9icy5haS5iYXNlX3Vy
-        bAogICAgaWYgKCRiYXNlVXJsIC1hbmQgJGJhc2VVcmwgLW5vdG1hdGNoICdeaHR0cHM6Ly8nIC1hbmQgLW5vdCAoJHByb3YgLWVxICdvbGxhbWEnIC1hbmQg
-        JGJhc2VVcmwgLW1hdGNoICdeaHR0cDovLygxMjdcLjBcLjBcLjF8bG9jYWxob3N0KSg6XGQrKT8oL3wkKScpKSB7IHJldHVybiAkbnVsbCB9CiAgICBpZiAo
-        JHByb3YgLW5lICdvbGxhbWEnIC1hbmQgLW5vdCAka2V5KSB7IHJldHVybiAkbnVsbCB9CiAgICB0cnkgewogICAgICAgICRyYXdUZXh0ID0gJycKICAgICAg
-        ICBpZiAoJHByb3YgLWVxICdnZW1pbmknKSB7CiAgICAgICAgICAgICRlcCA9IGlmICgkYmFzZVVybCkgeyAkYmFzZVVybC5UcmltRW5kKCcvJykgfSBlbHNl
-        IHsgJ2h0dHBzOi8vZ2VuZXJhdGl2ZWxhbmd1YWdlLmdvb2dsZWFwaXMuY29tL3YxYmV0YScgfQogICAgICAgICAgICAkdXJsID0gJGVwICsgJy9tb2RlbHMv
-        JyArIFtVcmldOjpFc2NhcGVEYXRhU3RyaW5nKCRtb2RlbCkgKyAnOmdlbmVyYXRlQ29udGVudD9rZXk9JyArIFtVcmldOjpFc2NhcGVEYXRhU3RyaW5nKCRr
-        ZXkpCiAgICAgICAgICAgICRib2R5T2JqID0gQHsKICAgICAgICAgICAgICAgIHN5c3RlbUluc3RydWN0aW9uID0gQHsgcGFydHMgPSBAKEB7IHRleHQgPSAk
-        U3lzUHJvbXB0IH0pIH0KICAgICAgICAgICAgICAgIGNvbnRlbnRzID0gQChAeyByb2xlID0gJ3VzZXInOyBwYXJ0cyA9IEAoQHsgdGV4dCA9ICRVc2VyUHJv
-        bXB0IH0pIH0pCiAgICAgICAgICAgICAgICBnZW5lcmF0aW9uQ29uZmlnID0gQHsgdGVtcGVyYXR1cmUgPSAwLjA1OyBtYXhPdXRwdXRUb2tlbnMgPSAxMDI0
-        OyByZXNwb25zZU1pbWVUeXBlID0gJ2FwcGxpY2F0aW9uL2pzb24nIH0KICAgICAgICAgICAgfQogICAgICAgICAgICAkanNvbkJ5dGVzID0gW1N5c3RlbS5U
-        ZXh0LkVuY29kaW5nXTo6VVRGOC5HZXRCeXRlcygoJGJvZHlPYmogfCBDb252ZXJ0VG8tSnNvbiAtRGVwdGggMTAgLUNvbXByZXNzKSkKICAgICAgICAgICAg
-        JHJlc3AgPSAkbnVsbAogICAgICAgICAgICB0cnkgewogICAgICAgICAgICAgICAgJHJlc3AgPSBJbnZva2UtUmVzdE1ldGhvZCAtVXJpICR1cmwgLU1ldGhv
-        ZCBQb3N0IC1IZWFkZXJzIEB7ICdDYWNoZS1Db250cm9sJyA9ICduby1zdG9yZScgfSAtQ29udGVudFR5cGUgJ2FwcGxpY2F0aW9uL2pzb247IGNoYXJzZXQ9
-        dXRmLTgnIC1Cb2R5ICRqc29uQnl0ZXMgLVRpbWVvdXRTZWMgMjUKICAgICAgICAgICAgfSBjYXRjaCB7CiAgICAgICAgICAgICAgICAkc2MgPSAwCiAgICAg
-        ICAgICAgICAgICB0cnkgeyAkc2MgPSBbaW50XSRfLkV4Y2VwdGlvbi5SZXNwb25zZS5TdGF0dXNDb2RlIH0gY2F0Y2gge30KICAgICAgICAgICAgICAgIGlm
-        ICgkc2MgLWVxIDQwNCkgewogICAgICAgICAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgICAgICAgICAgICRtTGlzdCA9IEludm9rZS1SZXN0TWV0
-        aG9kIC1VcmkgKCRlcCArICcvbW9kZWxzP3BhZ2VTaXplPTEwMCZrZXk9JyArIFtVcmldOjpFc2NhcGVEYXRhU3RyaW5nKCRrZXkpKSAtVGltZW91dFNlYyAx
-        MAogICAgICAgICAgICAgICAgICAgICAgICAkY2FuZHMgPSBAKCkKICAgICAgICAgICAgICAgICAgICAgICAgZm9yZWFjaCAoJG1vIGluIEAoJG1MaXN0Lm1v
-        ZGVscykpIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICRpZCA9IChbc3RyaW5nXSRtby5uYW1lKSAtcmVwbGFjZSAnXm1vZGVscy8nLCAnJwogICAg
-        ICAgICAgICAgICAgICAgICAgICAgICAgJG10aCA9IEAoJG1vLnN1cHBvcnRlZEdlbmVyYXRpb25NZXRob2RzKQogICAgICAgICAgICAgICAgICAgICAgICAg
-        ICAgaWYgKCRpZCAtYW5kICgkaWQgLW5lICRtb2RlbCkgLWFuZCAoJG10aCAtY29udGFpbnMgJ2dlbmVyYXRlQ29udGVudCcpIC1hbmQgKCRpZCAtbWF0Y2gg
-        J15nZW1pbmknKSAtYW5kICgkaWQgLW5vdG1hdGNoICcoP2kpKF5nZW1pbmktKDFcLnwyXC4wfDJcLjUpfHByZXZpZXd8ZXhwfGJldGF8dGhpbmtpbmd8ZW1i
-        ZWRkaW5nfGltYWdlbnx2ZW98dHRzfGltYWdlfGF1ZGlvfGFxYXxyb2JvdGljc3xjb21wdXRlci11c2V8bGVhcm5sbXxkZWVwLXJlc2VhcmNofG5hbm8tYmFu
-        YW5hfGx5cmlhfHZpc2lvbiknKSkgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICRjYW5kcyArPSAkaWQKICAgICAgICAgICAgICAgICAgICAg
-        ICAgICAgIH0KICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAkc2NvcmVkID0gZm9yZWFjaCAoJGNpZCBpbiAkY2Fu
-        ZHMpIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICRjU2MgPSAwCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBpZiAoJGNpZCAtbWF0Y2ggJ2dl
-        bWluaS0oXGQrKSg/OlwuKFxkKykpPycpIHsgJGNTYyArPSAoW2ludF0kTWF0Y2hlc1sxXSkgKiAxMDAgKyAkKGlmICgkTWF0Y2hlc1syXSkgeyBbaW50XSRN
-        YXRjaGVzWzJdICogMTAgfSBlbHNlIHsgMCB9KSB9CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBpZiAoJGNpZCAtZXEgJ2dlbWluaS0zLjUtZmxhc2gt
-        bGl0ZScpIHsgJGNTYyArPSA2NSB9IGVsc2VpZiAoJGNpZCAtZXEgJ2dlbWluaS0zLjYtZmxhc2gnKSB7ICRjU2MgKz0gNTUgfQogICAgICAgICAgICAgICAg
-        ICAgICAgICAgICAgaWYgKCRjaWQgLW1hdGNoICcoP2kpZmxhc2gtbGl0ZScpIHsgJGNTYyArPSA0MCB9IGVsc2VpZiAoJGNpZCAtbWF0Y2ggJyg/aSlmbGFz
-        aCcpIHsgJGNTYyArPSAzMCB9CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBbUFNDdXN0b21PYmplY3RdQHsgaWQgPSAkY2lkOyBzYyA9ICRjU2MgfQog
-        ICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgICAgICRwaWNrT2JqID0gJHNjb3JlZCB8IFNvcnQtT2JqZWN0IHNjIC1EZXNj
-        ZW5kaW5nIHwgU2VsZWN0LU9iamVjdCAtRmlyc3QgMQogICAgICAgICAgICAgICAgICAgICAgICAkcGljayA9IGlmICgkcGlja09iaikgeyBbc3RyaW5nXSRw
-        aWNrT2JqLmlkIH0gZWxzZSB7ICcnIH0KICAgICAgICAgICAgICAgICAgICAgICAgaWYgKCRwaWNrKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAk
-        Sm9icy5haS5tb2RlbCA9ICRwaWNrCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAkdXJsMiA9ICRlcCArICcvbW9kZWxzLycgKyBbVXJpXTo6RXNjYXBl
-        RGF0YVN0cmluZygkcGljaykgKyAnOmdlbmVyYXRlQ29udGVudD9rZXk9JyArIFtVcmldOjpFc2NhcGVEYXRhU3RyaW5nKCRrZXkpCiAgICAgICAgICAgICAg
-        ICAgICAgICAgICAgICAkcmVzcCA9IEludm9rZS1SZXN0TWV0aG9kIC1VcmkgJHVybDIgLU1ldGhvZCBQb3N0IC1IZWFkZXJzIEB7ICdDYWNoZS1Db250cm9s
-        JyA9ICduby1zdG9yZScgfSAtQ29udGVudFR5cGUgJ2FwcGxpY2F0aW9uL2pzb247IGNoYXJzZXQ9dXRmLTgnIC1Cb2R5ICRqc29uQnl0ZXMgLVRpbWVvdXRT
-        ZWMgMjUKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIH0gY2F0Y2gge30KICAgICAgICAgICAgICAgIH0KICAgICAgICAg
-        ICAgfQogICAgICAgICAgICBpZiAoJHJlc3AgLWFuZCAkcmVzcC5jYW5kaWRhdGVzIC1hbmQgJHJlc3AuY2FuZGlkYXRlcy5Db3VudCAtZ3QgMCAtYW5kICRy
-        ZXNwLmNhbmRpZGF0ZXNbMF0uY29udGVudCAtYW5kICRyZXNwLmNhbmRpZGF0ZXNbMF0uY29udGVudC5wYXJ0cykgewogICAgICAgICAgICAgICAgZm9yZWFj
-        aCAoJHB0IGluICRyZXNwLmNhbmRpZGF0ZXNbMF0uY29udGVudC5wYXJ0cykgewogICAgICAgICAgICAgICAgICAgIGlmICgkcHQudGV4dCAtYW5kIC1ub3Qg
-        JHB0LnRob3VnaHQpIHsgJHJhd1RleHQgKz0gW3N0cmluZ10kcHQudGV4dCB9CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICB9IGVs
-        c2VpZiAoJHByb3YgLWVxICdvbGxhbWEnKSB7CiAgICAgICAgICAgICRlcCA9IGlmICgkYmFzZVVybCkgeyAkYmFzZVVybC5UcmltRW5kKCcvJykgfSBlbHNl
-        IHsgJ2h0dHA6Ly8xMjcuMC4wLjE6MTE0MzQnIH0KICAgICAgICAgICAgJGVwID0gJGVwIC1yZXBsYWNlICcoP2kpL2FwaS8oPzpjaGF0fHRhZ3MpJCcsICcn
-        CiAgICAgICAgICAgICR1cmwgPSAkZXAgKyAnL2FwaS9jaGF0JwogICAgICAgICAgICAkYm9keU9iaiA9IEB7CiAgICAgICAgICAgICAgICBtb2RlbCA9ICRt
-        b2RlbAogICAgICAgICAgICAgICAgc3RyZWFtID0gJGZhbHNlCiAgICAgICAgICAgICAgICBmb3JtYXQgPSAnanNvbicKICAgICAgICAgICAgICAgIG9wdGlv
-        bnMgPSBAeyB0ZW1wZXJhdHVyZSA9IDAuMDU7IG51bV9wcmVkaWN0ID0gMTAyNCB9CiAgICAgICAgICAgICAgICBtZXNzYWdlcyA9IEAoCiAgICAgICAgICAg
-        ICAgICAgICAgQHsgcm9sZSA9ICdzeXN0ZW0nOyBjb250ZW50ID0gJFN5c1Byb21wdCB9LAogICAgICAgICAgICAgICAgICAgIEB7IHJvbGUgPSAndXNlcic7
-        IGNvbnRlbnQgPSAkVXNlclByb21wdCB9CiAgICAgICAgICAgICAgICApCiAgICAgICAgICAgIH0KICAgICAgICAgICAgJGpzb25CeXRlcyA9IFtTeXN0ZW0u
-        VGV4dC5FbmNvZGluZ106OlVURjguR2V0Qnl0ZXMoKCRib2R5T2JqIHwgQ29udmVydFRvLUpzb24gLURlcHRoIDggLUNvbXByZXNzKSkKICAgICAgICAgICAg
-        JHJlc3AgPSBJbnZva2UtUmVzdE1ldGhvZCAtVXJpICR1cmwgLU1ldGhvZCBQb3N0IC1IZWFkZXJzIEB7ICdDYWNoZS1Db250cm9sJyA9ICduby1zdG9yZScg
-        fSAtQ29udGVudFR5cGUgJ2FwcGxpY2F0aW9uL2pzb247IGNoYXJzZXQ9dXRmLTgnIC1Cb2R5ICRqc29uQnl0ZXMgLVRpbWVvdXRTZWMgMzAKICAgICAgICAg
-        ICAgaWYgKCRyZXNwIC1hbmQgJHJlc3AubWVzc2FnZSkgeyAkcmF3VGV4dCA9IFtzdHJpbmddJHJlc3AubWVzc2FnZS5jb250ZW50IH0KICAgICAgICB9IGVs
-        c2UgewogICAgICAgICAgICAkdXJsID0gJGJhc2VVcmwKICAgICAgICAgICAgaWYgKC1ub3QgJHVybCkgewogICAgICAgICAgICAgICAgaWYgKCRwcm92IC1l
-        cSAnZ3JvcScpIHsgJHVybCA9ICdodHRwczovL2FwaS5ncm9xLmNvbS9vcGVuYWkvdjEvY2hhdC9jb21wbGV0aW9ucycgfQogICAgICAgICAgICAgICAgZWxz
-        ZWlmICgkcHJvdiAtZXEgJ29wZW5yb3V0ZXInKSB7ICR1cmwgPSAnaHR0cHM6Ly9vcGVucm91dGVyLmFpL2FwaS92MS9jaGF0L2NvbXBsZXRpb25zJyB9CiAg
-        ICAgICAgICAgICAgICBlbHNlIHsgJHVybCA9ICdodHRwczovL2FwaS5vcGVuYWkuY29tL3YxL2NoYXQvY29tcGxldGlvbnMnIH0KICAgICAgICAgICAgfQog
-        ICAgICAgICAgICAkaGRycyA9IEB7ICdBdXRob3JpemF0aW9uJyA9ICgnQmVhcmVyICcgKyAka2V5KTsgJ0NhY2hlLUNvbnRyb2wnID0gJ25vLXN0b3JlJyB9
-        CiAgICAgICAgICAgIGlmICgkcHJvdiAtZXEgJ29wZW5yb3V0ZXInKSB7ICRoZHJzWydIVFRQLVJlZmVyZXInXSA9ICdodHRwczovL3Byb21vY29kZXNmaW5k
-        ZXIubG9jYWwnOyAkaGRyc1snWC1UaXRsZSddID0gJ1Byb21vIENvZGVzIEZpbmRlcicgfQogICAgICAgICAgICAkYm9keU9iaiA9IEB7CiAgICAgICAgICAg
-        ICAgICBtb2RlbCA9ICRtb2RlbAogICAgICAgICAgICAgICAgdGVtcGVyYXR1cmUgPSAwLjA1CiAgICAgICAgICAgICAgICBtYXhfdG9rZW5zID0gMTAyNAog
-        ICAgICAgICAgICAgICAgbWVzc2FnZXMgPSBAKAogICAgICAgICAgICAgICAgICAgIEB7IHJvbGUgPSAnc3lzdGVtJzsgY29udGVudCA9ICRTeXNQcm9tcHQg
-        fSwKICAgICAgICAgICAgICAgICAgICBAeyByb2xlID0gJ3VzZXInOyBjb250ZW50ID0gJFVzZXJQcm9tcHQgfQogICAgICAgICAgICAgICAgKQogICAgICAg
-        ICAgICB9CiAgICAgICAgICAgIGlmICgkcHJvdiAtZXEgJ29wZW5haScgLW9yICRwcm92IC1lcSAnZ3JvcScpIHsgJGJvZHlPYmpbJ3Jlc3BvbnNlX2Zvcm1h
-        dCddID0gQHsgdHlwZSA9ICdqc29uX29iamVjdCcgfSB9CiAgICAgICAgICAgICRqc29uQnl0ZXMgPSBbU3lzdGVtLlRleHQuRW5jb2RpbmddOjpVVEY4Lkdl
-        dEJ5dGVzKCgkYm9keU9iaiB8IENvbnZlcnRUby1Kc29uIC1EZXB0aCA4IC1Db21wcmVzcykpCiAgICAgICAgICAgICRyZXNwID0gSW52b2tlLVJlc3RNZXRo
-        b2QgLVVyaSAkdXJsIC1NZXRob2QgUG9zdCAtSGVhZGVycyAkaGRycyAtQ29udGVudFR5cGUgJ2FwcGxpY2F0aW9uL2pzb247IGNoYXJzZXQ9dXRmLTgnIC1C
-        b2R5ICRqc29uQnl0ZXMgLVRpbWVvdXRTZWMgMjUKICAgICAgICAgICAgaWYgKCRyZXNwIC1hbmQgJHJlc3AuY2hvaWNlcyAtYW5kICRyZXNwLmNob2ljZXMu
-        Q291bnQgLWd0IDApIHsgJHJhd1RleHQgPSBbc3RyaW5nXSRyZXNwLmNob2ljZXNbMF0ubWVzc2FnZS5jb250ZW50IH0KICAgICAgICB9CiAgICAgICAgaWYg
-        KC1ub3QgJHJhd1RleHQpIHsgcmV0dXJuICRudWxsIH0KICAgICAgICAkY2xlYW4gPSAoJHJhd1RleHQgLXJlcGxhY2UgJyg/aXMpPHRoaW5rPi4qPzwvdGhp
-        bms+JywgJycpLlRyaW0oKQogICAgICAgIGlmICgkY2xlYW4gLW1hdGNoICcoP3MpYGBgKD86anNvbik/XHMqKC4qPylccypgYGAnKSB7ICRjbGVhbiA9ICRN
-        YXRjaGVzWzFdLlRyaW0oKSB9CiAgICAgICAgJHNJZHggPSAkY2xlYW4uSW5kZXhPZigneycpCiAgICAgICAgJGVJZHggPSAkY2xlYW4uTGFzdEluZGV4T2Yo
-        J30nKQogICAgICAgIGlmICgkc0lkeCAtZ2UgMCAtYW5kICRlSWR4IC1ndCAkc0lkeCkgeyAkY2xlYW4gPSAkY2xlYW4uU3Vic3RyaW5nKCRzSWR4LCAkZUlk
-        eCAtICRzSWR4ICsgMSkgfQogICAgICAgIHJldHVybiAoJGNsZWFuIHwgQ29udmVydEZyb20tSnNvbikKICAgIH0gY2F0Y2gge30KICAgIHJldHVybiAkbnVs
-        bAp9CgokTGlzdGVuZXIgPSBbU3lzdGVtLk5ldC5Tb2NrZXRzLlRjcExpc3RlbmVyXTo6bmV3KFtTeXN0ZW0uTmV0LklQQWRkcmVzc106Okxvb3BiYWNrLCAw
-        KQokTGlzdGVuZXIuU3RhcnQoKQokUG9ydCA9ICRMaXN0ZW5lci5Mb2NhbEVuZHBvaW50LlBvcnQKJExpc3RlbmVyLlN0b3AoKQoKJHEgPSBbY2hhcl0zNAok
-        YXJnUGFydHMgPSBAKAogICAgJy0tcmVtb3RlLWRlYnVnZ2luZy1wb3J0PScgKyAkUG9ydCwKICAgICctLXVzZXItZGF0YS1kaXI9JyArICRxICsgJFByb2Zp
-        bGVEaXIgKyAkcSwKICAgICctLXdpbmRvdy1zaXplPTEyODAsNzIwJywKICAgICctLWxhbmc9cGwtUEwnLAogICAgJy0tbm8tZmlyc3QtcnVuJywKICAgICct
-        LW5vLWRlZmF1bHQtYnJvd3Nlci1jaGVjaycsCiAgICAnLS1kaXNhYmxlLXBvcHVwLWJsb2NraW5nJywKICAgICctLWRpc2FibGUtYmxpbmstZmVhdHVyZXM9
-        QXV0b21hdGlvbkNvbnRyb2xsZWQnCikKaWYgKC1ub3QgJEpvYnMudmlzaWJsZSkgeyAkYXJnUGFydHMgKz0gJy0taGVhZGxlc3M9bmV3JyB9CiRhcmdQYXJ0
-        cyArPSAnYWJvdXQ6YmxhbmsnCiRhcmdTdHIgPSAkYXJnUGFydHMgLWpvaW4gJyAnCgokQnJvd3NlclByb2MgPSBTdGFydC1Qcm9jZXNzIC1GaWxlUGF0aCAk
-        Sm9icy5icm93c2VyIC1Bcmd1bWVudExpc3QgJGFyZ1N0ciAtUGFzc1RocnUKCiRXc1VybCA9ICcnCmZvciAoJHcgPSAwOyAkdyAtbHQgNjA7ICR3KyspIHsK
-    )"
-    b64 .= "
-    (LTrim Join
-        ICAgIGlmIChUZXN0LVBhdGggLUxpdGVyYWxQYXRoICRTdG9wRmxhZykgeyBicmVhayB9CiAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDI1MAogICAg
-        dHJ5IHsKICAgICAgICAkdGFicyA9IEludm9rZS1SZXN0TWV0aG9kIC1VcmkgKCdodHRwOi8vMTI3LjAuMC4xOicgKyAkUG9ydCArICcvanNvbi9saXN0Jykg
-        LVRpbWVvdXRTZWMgMgogICAgICAgICRwZyA9ICR0YWJzIHwgV2hlcmUtT2JqZWN0IHsgJF8udHlwZSAtZXEgJ3BhZ2UnIC1hbmQgJF8ud2ViU29ja2V0RGVi
-        dWdnZXJVcmwgfSB8IFNlbGVjdC1PYmplY3QgLUZpcnN0IDEKICAgICAgICBpZiAoJHBnKSB7ICRXc1VybCA9ICRwZy53ZWJTb2NrZXREZWJ1Z2dlclVybDsg
-        YnJlYWsgfQogICAgfSBjYXRjaCB7fQp9CgppZiAoLW5vdCAkV3NVcmwpIHsKICAgIFdyaXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdkb25lLmZs
-        YWcnKSAnZXJyOk5pZSB1ZGFsbyBzaWUgcG9sYWN6eWMgeiBwcnplZ2xhZGFya2EgKENEUCknCiAgICB0cnkgeyBpZiAoJEJyb3dzZXJQcm9jIC1hbmQgLW5v
-        dCAkQnJvd3NlclByb2MuSGFzRXhpdGVkKSB7ICYgdGFza2tpbGwuZXhlIC9GIC9UIC9QSUQgJEJyb3dzZXJQcm9jLklkIDI+JG51bGwgfCBPdXQtTnVsbCB9
-        IH0gY2F0Y2gge30KICAgIGV4aXQgMQp9CgokV3MgPSBbU3lzdGVtLk5ldC5XZWJTb2NrZXRzLkNsaWVudFdlYlNvY2tldF06Om5ldygpCnRyeSB7CiAgICAk
-        V3MuQ29ubmVjdEFzeW5jKFtVcmldJFdzVXJsLCBbU3lzdGVtLlRocmVhZGluZy5DYW5jZWxsYXRpb25Ub2tlbl06Ok5vbmUpLkdldEF3YWl0ZXIoKS5HZXRS
-        ZXN1bHQoKQp9IGNhdGNoIHsKICAgIFdyaXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdkb25lLmZsYWcnKSAoJ2VycjpCbGFkIHBvbGFjemVuaWEg
-        V2ViU29ja2V0IENEUDogJyArICRfLkV4Y2VwdGlvbi5NZXNzYWdlKQogICAgdHJ5IHsgaWYgKCRCcm93c2VyUHJvYyAtYW5kIC1ub3QgJEJyb3dzZXJQcm9j
-        Lkhhc0V4aXRlZCkgeyAmIHRhc2traWxsLmV4ZSAvRiAvVCAvUElEICRCcm93c2VyUHJvYy5JZCAyPiRudWxsIHwgT3V0LU51bGwgfSB9IGNhdGNoIHt9CiAg
-        ICBleGl0IDEKfQokc2NyaXB0OkNtZElkID0gMAoKZnVuY3Rpb24gU2VuZC1DRFAoW3N0cmluZ10kTWV0aG9kLCBbaGFzaHRhYmxlXSRQYXJhbXMgPSBAe30s
-        IFtpbnRdJFRpbWVvdXRNcyA9IDE1MDAwKSB7CiAgICBpZiAoJFdzLlN0YXRlIC1uZSBbU3lzdGVtLk5ldC5XZWJTb2NrZXRzLldlYlNvY2tldFN0YXRlXTo6
-        T3BlbikgeyByZXR1cm4gJG51bGwgfQogICAgJHNjcmlwdDpDbWRJZCsrCiAgICAkaWQgPSAkc2NyaXB0OkNtZElkCiAgICAkcGF5bG9hZCA9IChAe2lkPSRp
-        ZDsgbWV0aG9kPSRNZXRob2Q7IHBhcmFtcz0kUGFyYW1zfSB8IENvbnZlcnRUby1Kc29uIC1EZXB0aCAxMCAtQ29tcHJlc3MpCiAgICAkYnl0ZXMgPSBbU3lz
-        dGVtLlRleHQuRW5jb2RpbmddOjpVVEY4LkdldEJ5dGVzKCRwYXlsb2FkKQogICAgJGN0cyA9IFtTeXN0ZW0uVGhyZWFkaW5nLkNhbmNlbGxhdGlvblRva2Vu
-        U291cmNlXTo6bmV3KCRUaW1lb3V0TXMpCiAgICAkc3cgPSBbU3lzdGVtLkRpYWdub3N0aWNzLlN0b3B3YXRjaF06OlN0YXJ0TmV3KCkKICAgIHRyeSB7CiAg
-        ICAgICAgJFdzLlNlbmRBc3luYyhbQXJyYXlTZWdtZW50W2J5dGVdXTo6bmV3KCRieXRlcyksIFtTeXN0ZW0uTmV0LldlYlNvY2tldHMuV2ViU29ja2V0TWVz
-        c2FnZVR5cGVdOjpUZXh0LCAkdHJ1ZSwgJGN0cy5Ub2tlbikuR2V0QXdhaXRlcigpLkdldFJlc3VsdCgpCiAgICAgICAgJGJ1ZiA9IE5ldy1PYmplY3QgYnl0
-        ZVtdIDY1NTM2CiAgICAgICAgd2hpbGUgKCRzdy5FbGFwc2VkTWlsbGlzZWNvbmRzIC1sdCAkVGltZW91dE1zKSB7CiAgICAgICAgICAgICRtcyA9IE5ldy1P
-        YmplY3QgU3lzdGVtLklPLk1lbW9yeVN0cmVhbQogICAgICAgICAgICBkbyB7CiAgICAgICAgICAgICAgICAkciA9ICRXcy5SZWNlaXZlQXN5bmMoW0FycmF5
-        U2VnbWVudFtieXRlXV06Om5ldygkYnVmKSwgJGN0cy5Ub2tlbikuR2V0QXdhaXRlcigpLkdldFJlc3VsdCgpCiAgICAgICAgICAgICAgICBpZiAoJHIuTWVz
-        c2FnZVR5cGUgLWVxIFtTeXN0ZW0uTmV0LldlYlNvY2tldHMuV2ViU29ja2V0TWVzc2FnZVR5cGVdOjpDbG9zZSkgeyAkbXMuRGlzcG9zZSgpOyByZXR1cm4g
-        JG51bGwgfQogICAgICAgICAgICAgICAgaWYgKCRyLkNvdW50IC1ndCAwKSB7ICRtcy5Xcml0ZSgkYnVmLCAwLCAkci5Db3VudCkgfQogICAgICAgICAgICB9
-        IHdoaWxlICgtbm90ICRyLkVuZE9mTWVzc2FnZSkKICAgICAgICAgICAgJHR4dCA9IFtTeXN0ZW0uVGV4dC5FbmNvZGluZ106OlVURjguR2V0U3RyaW5nKCRt
-        cy5Ub0FycmF5KCkpCiAgICAgICAgICAgICRtcy5EaXNwb3NlKCkKICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgICRvYmogPSAkdHh0IHwgQ29u
-        dmVydEZyb20tSnNvbgogICAgICAgICAgICAgICAgaWYgKCRvYmouaWQgLWVxICRpZCkgeyByZXR1cm4gJG9iai5yZXN1bHQgfQogICAgICAgICAgICB9IGNh
-        dGNoIHt9CiAgICAgICAgfQogICAgfSBjYXRjaCB7fSBmaW5hbGx5IHsgJGN0cy5EaXNwb3NlKCkgfQogICAgcmV0dXJuICRudWxsCn0KCmZ1bmN0aW9uIEV2
-        YWwtSlMoW3N0cmluZ10kRXhwcikgewogICAgJHIgPSBTZW5kLUNEUCAnUnVudGltZS5ldmFsdWF0ZScgQHsgZXhwcmVzc2lvbiA9ICRFeHByOyByZXR1cm5C
-        eVZhbHVlID0gJHRydWU7IGF3YWl0UHJvbWlzZSA9ICR0cnVlIH0KICAgIGlmICgkciAtYW5kICRyLnJlc3VsdCkgeyByZXR1cm4gJHIucmVzdWx0LnZhbHVl
-        IH0KICAgIHJldHVybiAkbnVsbAp9CgpmdW5jdGlvbiBXYWl0LVBhZ2VSZWFkeShbaW50XSRNYXhNcyA9IDc1MDApIHsKICAgICRzdyA9IFtTeXN0ZW0uRGlh
-        Z25vc3RpY3MuU3RvcHdhdGNoXTo6U3RhcnROZXcoKQogICAgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA2NTAKICAgIHdoaWxlICgkc3cuRWxhcHNlZE1p
-        bGxpc2Vjb25kcyAtbHQgJE1heE1zKSB7CiAgICAgICAgaWYgKFRlc3QtUGF0aCAtTGl0ZXJhbFBhdGggJFN0b3BGbGFnKSB7IGJyZWFrIH0KICAgICAgICAk
-        cnMgPSBbc3RyaW5nXShFdmFsLUpTICdkb2N1bWVudC5yZWFkeVN0YXRlJykKICAgICAgICAkYmwgPSBbaW50XShFdmFsLUpTICdkb2N1bWVudC5ib2R5P2Rv
-        Y3VtZW50LmJvZHkuaW5uZXJUZXh0LnRyaW0oKS5sZW5ndGg6MCcpCiAgICAgICAgaWYgKCRycyAtZXEgJ2NvbXBsZXRlJyAtYW5kICRibCAtZ3QgODApIHsK
-        ICAgICAgICAgICAgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA0NTAKICAgICAgICAgICAgcmV0dXJuCiAgICAgICAgfQogICAgICAgIFN0YXJ0LVNsZWVw
-        IC1NaWxsaXNlY29uZHMgMzAwCiAgICB9Cn0KCmZ1bmN0aW9uIFNuYXAtU2NyZWVuKCkgewogICAgdHJ5IHsKICAgICAgICAkciA9IFNlbmQtQ0RQICdQYWdl
-        LmNhcHR1cmVTY3JlZW5zaG90JyBAeyBmb3JtYXQ9J2pwZWcnOyBxdWFsaXR5PTU4IH0gODAwMAogICAgICAgIGlmICgkciAtYW5kICRyLmRhdGEpIHsKICAg
-        ICAgICAgICAgJHRtcCA9IEpvaW4tUGF0aCAkV29ya0RpciAncHJldmlldy5qcGcudG1wJwogICAgICAgICAgICAkZHN0ID0gSm9pbi1QYXRoICRXb3JrRGly
-        ICdwcmV2aWV3LmpwZycKICAgICAgICAgICAgW1N5c3RlbS5JTy5GaWxlXTo6V3JpdGVBbGxCeXRlcygkdG1wLCBbQ29udmVydF06OkZyb21CYXNlNjRTdHJp
-        bmcoJHIuZGF0YSkpCiAgICAgICAgICAgIE1vdmUtSXRlbSAtTGl0ZXJhbFBhdGggJHRtcCAtRGVzdGluYXRpb24gJGRzdCAtRm9yY2UKICAgICAgICB9CiAg
-        ICB9IGNhdGNoIHt9Cn0KCmZ1bmN0aW9uIENvbnZlcnQtUHJpY2VOdW0oW3N0cmluZ10kUmF3KSB7CiAgICAkcyA9ICRSYXcgLXJlcGxhY2UgJ1tcc1x1MDBh
-        MFx1MjAyZlx1MjAwOV0nLCAnJwogICAgaWYgKCRzLkNvbnRhaW5zKCcsJykgLWFuZCAkcy5Db250YWlucygnLicpKSB7CiAgICAgICAgaWYgKCRzLkxhc3RJ
-        bmRleE9mKCcsJykgLWd0ICRzLkxhc3RJbmRleE9mKCcuJykpIHsgJHMgPSAkcy5SZXBsYWNlKCcuJywgJycpLlJlcGxhY2UoJywnLCAnLicpIH0gZWxzZSB7
-        ICRzID0gJHMuUmVwbGFjZSgnLCcsICcnKSB9CiAgICB9IGVsc2VpZiAoJHMuQ29udGFpbnMoJywnKSkgewogICAgICAgICRwYXJ0cyA9ICRzLlNwbGl0KCcs
-        JykKICAgICAgICBpZiAoJHBhcnRzWyRwYXJ0cy5MZW5ndGggLSAxXS5MZW5ndGggLWxlIDIpIHsgJHMgPSAoJHBhcnRzWzAuLigkcGFydHMuTGVuZ3RoIC0g
-        MildIC1qb2luICcnKSArICcuJyArICRwYXJ0c1skcGFydHMuTGVuZ3RoIC0gMV0gfSBlbHNlIHsgJHMgPSAoJHBhcnRzIC1qb2luICcnKSB9CiAgICB9CiAg
-        ICByZXR1cm4gW2RvdWJsZV06OlBhcnNlKCRzLCBbU3lzdGVtLkdsb2JhbGl6YXRpb24uQ3VsdHVyZUluZm9dOjpJbnZhcmlhbnRDdWx0dXJlKQp9CgpmdW5j
-        dGlvbiBOb3JtLUN1cihbc3RyaW5nXSRSYXdDdXIpIHsKICAgICR1ID0gJFJhd0N1ci5UcmltKCkuVG9VcHBlcigpLlJlcGxhY2UoJ1rFgScsJ1BMTicpCiAg
-        ICBpZiAoJHUgLWVxICfigqwnKSB7IHJldHVybiAnRVVSJyB9CiAgICBpZiAoJHUgLWVxICckJykgeyByZXR1cm4gJ1VTRCcgfQogICAgaWYgKCR1IC1lcSAn
-        wqMnKSB7IHJldHVybiAnR0JQJyB9CiAgICByZXR1cm4gJHUKfQoKZnVuY3Rpb24gUGFyc2UtVG90YWwoW3N0cmluZ10kVHh0KSB7CiAgICBpZiAoLW5vdCAk
-        VHh0KSB7IHJldHVybiAkbnVsbCB9CiAgICAkY2xlYW5MaW5lcyA9IEAoKQogICAgZm9yZWFjaCAoJGxuIGluICgkVHh0IC1zcGxpdCAnXHI/XG4nKSkgewog
-        ICAgICAgIGlmICgkbG4gLW1hdGNoICcoP2kpKHJhdHl8cmF0YVxzfG1pZXNpxJljem58cnJzb3wvXHMqbWllc3xjYXNoYmFja3xwdW5rdCknIC1hbmQgJGxu
-        IC1ub3RtYXRjaCAnKD9pKShkb1xzK3phcMWCYXR5fMWCxIVjem5pZXxyYXplbXxzdW1hfHRvdGFsfHBvZHN1bW93YW5pZSknKSB7IGNvbnRpbnVlIH0KICAg
-        ICAgICAkY2xlYW5MaW5lcyArPSAkbG4KICAgIH0KICAgICRjbGVhblR4dCA9ICRjbGVhbkxpbmVzIC1qb2luIFtFbnZpcm9ubWVudF06Ok5ld0xpbmUKICAg
-        ICRudW1QYXQgPSAnKFxkezEsM30oPzpbXHNcdTAwYTBcdTIwMmYuLF1cZHszfSkqKD86Wy4sXVxkezJ9KT98XGR7MSw2fSg/OlsuLF1cZHsyfSk/KScKICAg
-        ICRjdXJQYXQgPSAnKHrFgnxwbG58ZXVyfOKCrHxcJHx1c2R8Z2JwfMKjKScKICAgICRicmlkZ2UgPSAnKD86XHMqKD86XChbXildezEsMzV9XCl8YnJ1dHRv
-        fHdccyt0eW1ccyt2YXR8elxzK3ZhdHx6XHMrZG9zdGF3W8SFYV18aW5jbFwuP1xzKnZhdCkpKlxzKls6XC1dP1xzKicKICAgICR0aWVycyA9IEAoCiAgICAg
-        ICAgJyg/OmRvXHMremFwxYJhdHl8a3dvdGFccytkb1xzK3phcMWCYXR5fHJhemVtXHMrZG9ccyt6YXDFgmF0eXzFgsSFY3puaWVccytkb1xzK3phcMWCYXR5
-        fHdhcnRvxZvEh1xzK2NhxYJrb3dpdGF8Y2VuYVxzK2NhxYJrb3dpdGF8a3dvdGFccytjYcWCa293aXRhfGNlbnk/XHMremF3aWVyYWpbxIVhXVxzK3BvZGF0
-        ZWtccyt2YXR8b3JkZXJccyt0b3RhbHxncmFuZFxzK3RvdGFsfGVzdGltYXRlZFxzK3RvdGFsfHRvdGFsXHMrdG9ccytwYXkpJywKICAgICAgICAnKD86xYLE
-        hWN6bmllfHJhemVtfHN1bWFccyt6YW3Ds3dpZW5pYXx3YXJ0b8WbxIdccytrb3N6eWthfHdhcnRvxZvEh1xzK3phbcOzd2llbmlhfHBvZHN1bW93YW5pZXxz
-        dW1hfHRvdGFsfHN1YnRvdGFsKScsCiAgICAgICAgJyg/OndhcnRvxZvEh1xzK3Byb2R1a3TDs3d8Y2VuYVxzK3Byb2R1a3TDs3d8cHJvZHVrdHlccytyYXpl
-        bSknCiAgICApCiAgICBmb3JlYWNoICgkbGJsIGluICR0aWVycykgewogICAgICAgICRoaXRzID0gQCgpCiAgICAgICAgZm9yZWFjaCAoJG0gaW4gW3JlZ2V4
-        XTo6TWF0Y2hlcygkY2xlYW5UeHQsICcoP2kpXGInICsgJGxibCArICRicmlkZ2UgKyAkbnVtUGF0ICsgJ1xzKicgKyAkY3VyUGF0ICsgJyg/IVtBLVphLXpd
-        KScpKSB7CiAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgICAkdiA9IENvbnZlcnQtUHJpY2VOdW0gJG0uR3JvdXBzWzFdLlZhbHVlCiAgICAgICAg
-        ICAgICAgICAkYyA9ICRtLkdyb3Vwc1syXS5WYWx1ZS5Ub1VwcGVyKCkuUmVwbGFjZSgnWsWBJywnesWCJykKICAgICAgICAgICAgICAgIGlmICgkdiAtZ2Ug
-        MC41IC1hbmQgJHYgLWxlIDEwMDAwMCkgeyAkaGl0cyArPSBbUFNDdXN0b21PYmplY3RdQHsgaWR4PSRtLkluZGV4OyB2YWw9JHY7IGN1cj0kYzsgY3VySXNv
-        PShOb3JtLUN1ciAkYykgfSB9CiAgICAgICAgICAgIH0gY2F0Y2gge30KICAgICAgICB9CiAgICAgICAgZm9yZWFjaCAoJG0gaW4gW3JlZ2V4XTo6TWF0Y2hl
-        cygkY2xlYW5UeHQsICcoP2kpXGInICsgJGxibCArICRicmlkZ2UgKyAkY3VyUGF0ICsgJ1xzKicgKyAkbnVtUGF0KSkgewogICAgICAgICAgICB0cnkgewog
-        ICAgICAgICAgICAgICAgJHYgPSBDb252ZXJ0LVByaWNlTnVtICRtLkdyb3Vwc1syXS5WYWx1ZQogICAgICAgICAgICAgICAgJGMgPSAkbS5Hcm91cHNbMV0u
-        VmFsdWUuVG9VcHBlcigpLlJlcGxhY2UoJ1rFgScsJ3rFgicpCiAgICAgICAgICAgICAgICBpZiAoJHYgLWdlIDAuNSAtYW5kICR2IC1sZSAxMDAwMDApIHsg
-        JGhpdHMgKz0gW1BTQ3VzdG9tT2JqZWN0XUB7IGlkeD0kbS5JbmRleDsgdmFsPSR2OyBjdXI9JGM7IGN1cklzbz0oTm9ybS1DdXIgJGMpIH0gfQogICAgICAg
-        ICAgICB9IGNhdGNoIHt9CiAgICAgICAgfQogICAgICAgIGlmICgkaGl0cy5Db3VudCAtZ3QgMCkgewogICAgICAgICAgICAkYmVzdCA9ICRoaXRzIHwgU29y
-        dC1PYmplY3QgaWR4IHwgU2VsZWN0LU9iamVjdCAtTGFzdCAxCiAgICAgICAgICAgIHJldHVybiBAeyB2YWw9JGJlc3QudmFsOyBjdXI9JGJlc3QuY3VyOyBj
-        dXJJc289JGJlc3QuY3VySXNvIH0KICAgICAgICB9CiAgICB9CiAgICByZXR1cm4gJG51bGwKfQoKU2VuZC1DRFAgJ1BhZ2UuYWRkU2NyaXB0VG9FdmFsdWF0
-        ZU9uTmV3RG9jdW1lbnQnIEB7IHNvdXJjZSA9ICdPYmplY3QuZGVmaW5lUHJvcGVydHkobmF2aWdhdG9yLCJ3ZWJkcml2ZXIiLHtnZXQ6KCk9PnVuZGVmaW5l
-        ZH0pO3dpbmRvdy5jaHJvbWU9d2luZG93LmNocm9tZXx8e3J1bnRpbWU6e319O09iamVjdC5kZWZpbmVQcm9wZXJ0eShuYXZpZ2F0b3IsImxhbmd1YWdlcyIs
-        e2dldDooKT0+WyJwbC1QTCIsInBsIiwiZW4tVVMiLCJlbiJdfSk7JyB9IHwgT3V0LU51bGwKaWYgKC1ub3QgJEpvYnMudmlzaWJsZSkgewogICAgJHVhU3Ry
-        ID0gJycKICAgIHRyeSB7CiAgICAgICAgJGJWZXIgPSBTZW5kLUNEUCAnQnJvd3Nlci5nZXRWZXJzaW9uJyBAe30gNDAwMAogICAgICAgIGlmICgkYlZlciAt
-        YW5kICRiVmVyLnVzZXJBZ2VudCkgeyAkdWFTdHIgPSAoW3N0cmluZ10kYlZlci51c2VyQWdlbnQpIC1yZXBsYWNlICdIZWFkbGVzc0Nocm9tZS8nLCAnQ2hy
-        b21lLycgfQogICAgfSBjYXRjaCB7fQogICAgaWYgKCR1YVN0cikgewogICAgICAgIFNlbmQtQ0RQICdOZXR3b3JrLnNldFVzZXJBZ2VudE92ZXJyaWRlJyBA
-        eyB1c2VyQWdlbnQgPSAkdWFTdHI7IGFjY2VwdExhbmd1YWdlID0gJ3BsLVBMLHBsO3E9MC45LGVuLVVTO3E9MC44JyB9IHwgT3V0LU51bGwKICAgIH0gZWxz
-        ZSB7CiAgICAgICAgU2VuZC1DRFAgJ05ldHdvcmsuc2V0VXNlckFnZW50T3ZlcnJpZGUnIEB7IHVzZXJBZ2VudCA9ICdNb3ppbGxhLzUuMCAoV2luZG93cyBO
-        VCAxMC4wOyBXaW42NDsgeDY0KSBBcHBsZVdlYktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTM2LjAuMC4wIFNhZmFyaS81MzcuMzYn
-        OyBhY2NlcHRMYW5ndWFnZSA9ICdwbC1QTCxwbDtxPTAuOSxlbi1VUztxPTAuOCcgfSB8IE91dC1OdWxsCiAgICB9Cn0KCiRKc0hlbHBlcnMgPSBAJwpmdW5j
-        dGlvbiBwY2ZBbGxSb290cygpewogIHZhciByb290cz1bZG9jdW1lbnRdLCBzZWVuPW5ldyBTZXQoW2RvY3VtZW50XSk7CiAgZnVuY3Rpb24gd2FsayhyKXsK
-        ICAgIHZhciBlbHM9W107IHRyeXsgZWxzPXIucXVlcnlTZWxlY3RvckFsbCgiKiIpOyB9Y2F0Y2goZSl7fQogICAgZm9yKHZhciBlbCBvZiBlbHMpewogICAg
-        ICBpZihlbC5zaGFkb3dSb290ICYmICFzZWVuLmhhcyhlbC5zaGFkb3dSb290KSl7IHNlZW4uYWRkKGVsLnNoYWRvd1Jvb3QpOyByb290cy5wdXNoKGVsLnNo
-        YWRvd1Jvb3QpOyB3YWxrKGVsLnNoYWRvd1Jvb3QpOyB9CiAgICAgIGlmKGVsLnRhZ05hbWU9PT0iSUZSQU1FIil7CiAgICAgICAgdHJ5ewogICAgICAgICAg
-        dmFyIGlkb2M9ZWwuY29udGVudERvY3VtZW50OwogICAgICAgICAgaWYoaWRvYyAmJiAhc2Vlbi5oYXMoaWRvYykpeyBzZWVuLmFkZChpZG9jKTsgcm9vdHMu
-        cHVzaChpZG9jKTsgd2FsayhpZG9jKTsgfQogICAgICAgIH1jYXRjaChlKXt9CiAgICAgIH0KICAgIH0KICB9CiAgd2Fsayhkb2N1bWVudCk7CiAgcmV0dXJu
-        IHJvb3RzOwp9CmZ1bmN0aW9uIHBjZlFBbGwoc2VsKXsKICB2YXIgb3V0PVtdOwogIGZvcih2YXIgciBvZiBwY2ZBbGxSb290cygpKXsKICAgIHRyeXsgZm9y
-        KHZhciBlbCBvZiByLnF1ZXJ5U2VsZWN0b3JBbGwoc2VsKSkgb3V0LnB1c2goZWwpOyB9Y2F0Y2goZSl7fQogIH0KICByZXR1cm4gb3V0Owp9CidACgokSnND
-        b29raWVzID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgQCcKICB2YXIgd29yZHM9WyJha2NlcHR1asSZIHdzenlzdGtpZSIsImFrY2VwdHVqxJkg
-        d3N6eXN0a28iLCJha2NlcHR1aiB3c3p5c3RraWUiLCJha2NlcHR1aiB3c3p5c3RrbyIsInphYWtjZXB0dWogd3N6eXN0a2llIiwiemFha2NlcHR1aiB3c3p5
-        c3RrbyIsInphYWtjZXB0dWogemdvZHkiLCJha2NlcHR1aiB6Z29keSIsImFrY2VwdHVqxJkgemdvZHkiLCJ6YWFrY2VwdHVqIGkgemFta25paiIsImFrY2Vw
-        dHVqIGkgemFta25paiIsImFrY2VwdHVqxJkgcGxpa2kiLCJha2NlcHR1aiBpIHByemVqZMW6IiwiYWtjZXB0dWrEmSBpIHByemVjaG9kesSZIiwid3lyYcW8
-        YW0gemdvZMSZIiwiemdhZHphbSBzaSIsImFjY2VwdCBhbGwiLCJhbGxvdyBhbGwiLCJpIGFncmVlIiwidyBwb3J6xIVka3UiLCJvaywgcm96dW1pZW0iLCJw
-    )"
-    b64 .= "
-    (LTrim Join
-        cnplamTFuiBkbyBzZXJ3aXN1Il07CiAgdmFyIGV4YWN0PVsiemdvZGEiLCJha2NlcHR1asSZIiwiYWtjZXB0dWoiLCJ6YWFrY2VwdHVqIiwiYWxsb3ciLCJh
-        Y2NlcHQiLCJvayJdOwogIHZhciBkaXJlY3Q9cGNmUUFsbCgiI29uZXRydXN0LWFjY2VwdC1idG4taGFuZGxlciwjQ3lib3RDb29raWVib3REaWFsb2dCb2R5
-        TGV2ZWxCdXR0b25MZXZlbE9wdGluQWxsb3dBbGwsW2RhdGEtdGVzdGlkKj11Yy1hY2NlcHQtYWxsIGldLFtkYXRhLXRlc3RpZCo9Y29va2llLWFjY2VwdCBp
-        XSxbZGF0YS10ZXN0aWQqPWFjY2VwdC1hbGwgaV0sW2RhdGEtdGVzdGlkKj1jb25zZW50LWFjY2VwdCBpXSxbaWQqPWFjY2VwdC1jb29raWVzIGldLFtkYXRh
-        LXFhKj1jb29raWUtYWNjZXB0IGldLFtkYXRhLXRlc3RpZCo9cm9kby1hY2NlcHQgaV0iKTsKICBmb3IodmFyIG8gb2YgZGlyZWN0KXsgdmFyIHI9by5nZXRC
-        b3VuZGluZ0NsaWVudFJlY3QoKTsgaWYoci53aWR0aD4xNSYmci5oZWlnaHQ+MTIpeyB0cnl7by5jbGljaygpOyByZXR1cm4gdHJ1ZTt9Y2F0Y2goZSl7fSB9
-        IH0KICB2YXIgZGxnQnRucz1wY2ZRQWxsKCJbcm9sZT1kaWFsb2ddIGJ1dHRvbixbYXJpYS1tb2RhbD10cnVlXSBidXR0b24sW2NsYXNzKj1jb29raWUgaV0g
-        YnV0dG9uLFtpZCo9Y29va2llIGldIGJ1dHRvbixbY2xhc3MqPWNvbnNlbnQgaV0gYnV0dG9uLFtpZCo9Y29uc2VudCBpXSBidXR0b24sW2NsYXNzKj1yb2Rv
-        IGldIGJ1dHRvbixbaWQqPXJvZG8gaV0gYnV0dG9uLFtjbGFzcyo9Z2RwciBpXSBidXR0b24sW2NsYXNzKj1wcml2YWN5IGldIGJ1dHRvbiIpOwogIGZvcih2
-        YXIgZGIgb2YgZGxnQnRucyl7CiAgICB2YXIgZHI9ZGIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKGRyLndpZHRoPDIwfHxkci5oZWlnaHQ8MTUpIGNv
-        bnRpbnVlOwogICAgdmFyIGR0PShkYi5pbm5lclRleHR8fGRiLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikudG9Mb3dlckNhc2UoKS5yZXBsYWNl
-        KC9ccysvZywiICIpLnRyaW0oKTsKICAgIGlmKCFkdHx8ZHQubGVuZ3RoPjYwKSBjb250aW51ZTsKICAgIGlmKGV4YWN0LmluY2x1ZGVzKGR0KXx8d29yZHMu
-        c29tZSh3PT5kdC5pbmNsdWRlcyh3KSkpeyB0cnl7ZGIuY2xpY2soKTsgcmV0dXJuIHRydWU7fWNhdGNoKGUpe30gfQogIH0KICBmb3IodmFyIGIgb2YgcGNm
-        UUFsbCgiYnV0dG9uLGEsW3JvbGU9YnV0dG9uXSIpKXsKICAgIHZhciByPWIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHIud2lkdGg8MjB8fHIuaGVp
-        Z2h0PDE1KSBjb250aW51ZTsKICAgIHZhciB0PShiLmlubmVyVGV4dHx8Yi5nZXRBdHRyaWJ1dGUoImFyaWEtbGFiZWwiKXx8IiIpLnRvTG93ZXJDYXNlKCku
-        cmVwbGFjZSgvXHMrL2csIiAiKS50cmltKCk7CiAgICBpZighdHx8dC5sZW5ndGg+NjApIGNvbnRpbnVlOwogICAgaWYod29yZHMuc29tZSh3PT50LmluY2x1
-        ZGVzKHcpKXx8KHQ9PT0iemdvZGEiJiZyLndpZHRoPjYwJiZyLmhlaWdodD4yOCkpeyB0cnl7Yi5jbGljaygpOyByZXR1cm4gdHJ1ZTt9Y2F0Y2goZSl7fSB9
-        CiAgfQogIHJldHVybiBmYWxzZTsKfSkoKQonQAoKJEpzQ2FwdGNoYSA9IEAnCihmdW5jdGlvbigpewogIHZhciB0PShkb2N1bWVudC50aXRsZSsiICIrKGRv
-        Y3VtZW50LmJvZHk/ZG9jdW1lbnQuYm9keS5pbm5lclRleHQuc2xpY2UoMCwyMjAwKToiIikpLnRvTG93ZXJDYXNlKCk7CiAgcmV0dXJuIC8oanVzdCBhIG1v
-        bWVudHxhdHRlbnRpb24gcmVxdWlyZWR8dmVyaWZ5IHlvdSBhcmUgaHVtYW58Y2hlY2tpbmcgeW91ciBicm93c2VyfHdlcnlmaWt1amVteSBjenkgbmllIGpl
-        c3RlfG5pZSBqZXN0ZS4qcm9ib3RlbXxwb3R3aWVyZMW6LD8gxbxlIGplc3RlxZsgY3rFgm93aWVraWVtfHNwcmF3ZHphbXkgcHJ6ZWdsxIVkYXJrxJl8aGNh
-        cHRjaGF8cmVjYXB0Y2hhfGFjY2VzcyBkZW5pZWR8ZGF0YWRvbWV8cGVyaW1ldGVyeHxjbG91ZGZsYXJlKS8udGVzdCh0KTsKfSkoKQonQAoKJEpzRmluZFBy
-        b2QgPSBAJwooZnVuY3Rpb24oKXsKICB2YXIgYmFkPS8obG9naW58cmVnaXN0ZXJ8a29udG98Y2FydHxrb3N6eWt8cmVndWxhbWlufHBvbGl0eWt8a29udGFr
-        dHxwb21vY3xmYXF8YmxvZ3xuZXdzbGV0dGVyfHByaXZhY3l8dGVybXN8Y29va2llfGtvZHktcmFiYXRvd2V8cHJvbW9jamUkKS9pOwogIHZhciBnb29kPS8o
-        XC9wXC98XC9wcm9kdWt0fFwvcHJvZHVjdHxcL2l0ZW18XC9vZmVydGF8XC90XC98XC5odG1sfFxkezQsfSkvaTsKICB2YXIgYXM9QXJyYXkuZnJvbShkb2N1
-        bWVudC5xdWVyeVNlbGVjdG9yQWxsKCJhW2hyZWZdIikpOwogIGZvcih2YXIgYSBvZiBhcyl7CiAgICB2YXIgcj1hLmdldEJvdW5kaW5nQ2xpZW50UmVjdCgp
-        OyBpZihyLndpZHRoPDYwfHxyLmhlaWdodDw0MCkgY29udGludWU7CiAgICB2YXIgaD1hLmdldEF0dHJpYnV0ZSgiaHJlZiIpfHwiIjsgaWYoIWh8fGguc3Rh
-        cnRzV2l0aCgiIyIpfHxoLnN0YXJ0c1dpdGgoImphdmFzY3JpcHQ6Iil8fGJhZC50ZXN0KGgpKSBjb250aW51ZTsKICAgIGlmKGEucXVlcnlTZWxlY3Rvcigi
-        aW1nIikmJihnb29kLnRlc3QoaCl8fHIuaGVpZ2h0Pj0xMzApKSByZXR1cm4gYS5ocmVmOwogIH0KICBmb3IodmFyIGEgb2YgYXMpewogICAgdmFyIGg9YS5n
-        ZXRBdHRyaWJ1dGUoImhyZWYiKXx8IiI7CiAgICBpZihoJiZnb29kLnRlc3QoaCkmJiFiYWQudGVzdChoKSkgcmV0dXJuIGEuaHJlZjsKICB9CiAgcmV0dXJu
-        ICIiOwp9KSgpCidACgokSnNBZGRDYXJ0ID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgQCcKICBmb3IodmFyIHMgb2YgcGNmUUFsbCgic2VsZWN0
-        W25hbWUqPXNpemUgaV0sc2VsZWN0W25hbWUqPXJvem1pYXIgaV0sc2VsZWN0W2lkKj1zaXplIGldLHNlbGVjdFtuYW1lKj12YXJpYW50IGldIikpewogICAg
-        aWYocy5vcHRpb25zJiZzLm9wdGlvbnMubGVuZ3RoPjEpewogICAgICBmb3IodmFyIG9pPTE7b2k8cy5vcHRpb25zLmxlbmd0aDtvaSsrKXsKICAgICAgICBp
-        Zighcy5vcHRpb25zW29pXS5kaXNhYmxlZCl7IHMuc2VsZWN0ZWRJbmRleD1vaTsgcy5kaXNwYXRjaEV2ZW50KG5ldyBFdmVudCgiY2hhbmdlIix7YnViYmxl
-        czp0cnVlfSkpOyBicmVhazsgfQogICAgICB9CiAgICAgIGJyZWFrOwogICAgfQogIH0KICB2YXIgc3pDYW5kcz1wY2ZRQWxsKCJbY2xhc3MqPXNpemUgaV0g
-        YnV0dG9uOm5vdChbZGlzYWJsZWRdKSxbY2xhc3MqPXJvem1pYXIgaV0gYnV0dG9uOm5vdChbZGlzYWJsZWRdKSxbZGF0YS10ZXN0aWQqPXNpemUgaV0gYnV0
-        dG9uOm5vdChbZGlzYWJsZWRdKSxsYWJlbFtmb3IqPXNpemUgaV0saW5wdXRbbmFtZSo9c2l6ZSBpXTpub3QoW2Rpc2FibGVkXSkiKTsKICBmb3IodmFyIHN6
-        IG9mIHN6Q2FuZHMpewogICAgdmFyIHN0PSgoc3ouaW5uZXJUZXh0fHxzei5nZXRBdHRyaWJ1dGUoImFyaWEtbGFiZWwiKXx8IiIpLnRvTG93ZXJDYXNlKCkp
-        OwogICAgaWYoLyhndWlkZXx0YWJlbGF8Y2hhcnR8amFrIGRvYnJhfHBvcmFkbmlrfGluZm8pLy50ZXN0KHN0KSkgY29udGludWU7CiAgICB2YXIgc3I9c3ou
-        Z2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7CiAgICBpZihzci53aWR0aD4xNCYmc3IuaGVpZ2h0PjE0JiZzei5nZXRBdHRyaWJ1dGUoImFyaWEtZGlzYWJsZWQi
-        KSE9PSJ0cnVlIil7IHRyeXtzei5jbGljaygpOyBicmVhazt9Y2F0Y2goZSl7fSB9CiAgfQogIHZhciBza2lwQ2FydE5hdj0vKHByemVqZMW6fHpvYmFjenxp
-        ZMW6fHR3w7NqfHBva2HFvHxvdHfDs3J6fGdvIHRvfHZpZXd8b3BlbnxzaG93fHVzdcWEfHd5Y3p5xZvEhykvaTsKICB2YXIgd29yZHM9WyJkb2RhaiBkbyBr
-        b3N6eWthIiwid8WCw7PFvCBkbyBrb3N6eWthIiwid3J6dcSHIGRvIGtvc3p5a2EiLCJkb2RhaiBkbyB0b3JieSIsImFkZCB0byBjYXJ0IiwiYWRkIHRvIGJh
-        ZyIsImFkZCB0byBiYXNrZXQiLCJhZGQgdG8gdHJvbGxleSJdOwogIGZvcih2YXIgYiBvZiBwY2ZRQWxsKCJidXR0b24saW5wdXRbdHlwZT1zdWJtaXRdLFty
-        b2xlPWJ1dHRvbl0sW2RhdGEtdGVzdGlkKj1hZGQtdG8tY2FydCBpXSxbZGF0YS10ZXN0aWQqPWFkZC10by1iYWcgaV0sW2RhdGEtcWEqPWFkZC10by1jYXJ0
-        IGldIikpewogICAgaWYoYi5kaXNhYmxlZHx8Yi5nZXRBdHRyaWJ1dGUoImFyaWEtZGlzYWJsZWQiKT09PSJ0cnVlIikgY29udGludWU7CiAgICB2YXIgcj1i
-        LmdldEJvdW5kaW5nQ2xpZW50UmVjdCgpOyBpZihyLndpZHRoPDMwfHxyLmhlaWdodDwxOCkgY29udGludWU7CiAgICB2YXIgdD0oKGIuaW5uZXJUZXh0fHxi
-        LnZhbHVlfHxiLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikudG9Mb3dlckNhc2UoKS5yZXBsYWNlKC9ccysvZywiICIpLnRyaW0oKSk7CiAgICBp
-        ZighdHx8c2tpcENhcnROYXYudGVzdCh0KSkgY29udGludWU7CiAgICBpZih3b3Jkcy5zb21lKHc9PnQuaW5jbHVkZXModykpfHx0PT09ImRvIGtvc3p5a2Ei
-        KXsgYi5zY3JvbGxJbnRvVmlldyh7YmxvY2s6ImNlbnRlciIsYmVoYXZpb3I6Imluc3RhbnQifSk7IGIuY2xpY2soKTsgcmV0dXJuIHRydWU7IH0KICB9CiAg
-        cmV0dXJuIGZhbHNlOwp9KSgpCidACgokSnNHb0NhcnQgPSAnKGZ1bmN0aW9uKCl7JyArICRKc0hlbHBlcnMgKyBAJwogIHZhciBleGFjdFdvcmRzPVsicHJ6
-        ZWpkxbogZG8ga29zenlrYSIsInpvYmFjeiBrb3N6eWsiLCJwb2thxbwga29zenlrIiwib3R3w7NyeiBrb3N6eWsiLCJpZMW6IGRvIGtvc3p5a2EiLCJkbyBr
-        b3N6eWthIiwia29zenlrIiwidmlldyBjYXJ0IiwidmlldyBiYWciLCJzaG93IGNhcnQiLCJzaG93IGJhZyIsImdvIHRvIGNhcnQiLCJnbyB0byBiYWciLCJj
-        aGVja291dCJdOwogIGZvcih2YXIgZSBvZiBwY2ZRQWxsKCJhW2hyZWZdLGJ1dHRvbixbcm9sZT1idXR0b25dIikpewogICAgdmFyIHI9ZS5nZXRCb3VuZGlu
-        Z0NsaWVudFJlY3QoKTsgaWYoci53aWR0aDwxNnx8ci5oZWlnaHQ8MTYpIGNvbnRpbnVlOwogICAgdmFyIGg9KGUuZ2V0QXR0cmlidXRlKCJocmVmIil8fCIi
-        KS50b0xvd2VyQ2FzZSgpOwogICAgdmFyIGhwPWguc3BsaXQoIj8iKVswXS5zcGxpdCgiIyIpWzBdLnJlcGxhY2UoL1wvKyQvLCIiKTsKICAgIHZhciB0PShl
-        LmlubmVyVGV4dHx8IiIpLnRvTG93ZXJDYXNlKCkudHJpbSgpOwogICAgaWYodC5pbmNsdWRlcygiZG9kYWogZG8ga29zenlrYSIpfHx0LmluY2x1ZGVzKCJ3
-        cnp1xIcgZG8ga29zenlrYSIpfHx0LmluY2x1ZGVzKCJ3xYLDs8W8IGRvIGtvc3p5a2EiKXx8dC5pbmNsdWRlcygiYWRkIHRvIGNhcnQiKSkgY29udGludWU7
-        CiAgICB2YXIgdG49dC5yZXBsYWNlKC9ccysvZywiICIpLnRyaW0oKTsKICAgIGlmKHRuLmluY2x1ZGVzKCJwcnplamTFuiBkbyBrb3N6eWthIil8fHRuLmlu
-        Y2x1ZGVzKCJ6b2JhY3oga29zenlrIil8fHRuLmluY2x1ZGVzKCJwb2thxbwga29zenlrIil8fHRuLmluY2x1ZGVzKCJvdHfDs3J6IGtvc3p5ayIpfHx0bi5p
-        bmNsdWRlcygiaWTFuiBkbyBrb3N6eWthIil8fHRuLmluY2x1ZGVzKCJ2aWV3IGNhcnQiKXx8dG4uaW5jbHVkZXMoInZpZXcgYmFnIil8fHRuLmluY2x1ZGVz
-        KCJzaG93IGNhcnQiKXx8dG4uaW5jbHVkZXMoInNob3cgYmFnIil8fGV4YWN0V29yZHMuaW5jbHVkZXModG4pfHxocC5lbmRzV2l0aCgiL2tvc3p5ayIpfHxo
-        cC5lbmRzV2l0aCgiL2NhcnQiKXx8aHAuZW5kc1dpdGgoIi9iYXNrZXQiKXx8aHAuZW5kc1dpdGgoIi9iYWciKSl7CiAgICAgIGUuY2xpY2soKTsgcmV0dXJu
-        IHRydWU7CiAgICB9CiAgfQogIHJldHVybiBmYWxzZTsKfSkoKQonQAoKJEpzSXNDYXJ0RW1wdHkgPSBAJwooZnVuY3Rpb24oKXsKICB2YXIgdD0oZG9jdW1l
-        bnQuYm9keT9kb2N1bWVudC5ib2R5LmlubmVyVGV4dDoiIikudG9Mb3dlckNhc2UoKTsKICByZXR1cm4gLyh0d8OzaiBrb3N6eWsgamVzdCBwdXN0eXxrb3N6
-        eWsgamVzdCBwdXN0eXxicmFrIHByb2R1a3TDs3cgdyBrb3N6eWt1fHlvdXIgY2FydCBpcyBlbXB0eXx5b3VyIGJhZyBpcyBlbXB0eXxzaG9wcGluZyBiYWcg
-        aXMgZW1wdHkpLy50ZXN0KHQpOwp9KSgpCidACgokSnNJbmNRdHkgPSAnKGZ1bmN0aW9uKCl7JyArICRKc0hlbHBlcnMgKyBAJwogIGZvcih2YXIgYiBvZiBw
-        Y2ZRQWxsKCJidXR0b24iKSl7CiAgICBpZihiLmRpc2FibGVkKSBjb250aW51ZTsKICAgIHZhciByPWIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHIu
-        d2lkdGg8MTB8fHIuaGVpZ2h0PDEwKSBjb250aW51ZTsKICAgIHZhciB0PShiLmlubmVyVGV4dHx8IiIpLnRyaW0oKTsKICAgIHZhciBhbD0oYi5nZXRBdHRy
-        aWJ1dGUoImFyaWEtbGFiZWwiKXx8IiIpLnRvTG93ZXJDYXNlKCk7CiAgICBpZih0PT09IisifHxhbC5pbmNsdWRlcygiendpxJlrc3oiKXx8YWwuaW5jbHVk
-        ZXMoImluY3JlYXNlIil8fGFsLmluY2x1ZGVzKCJwbHVzIikpeyBiLmNsaWNrKCk7IHJldHVybiB0cnVlOyB9CiAgfQogIGZvcih2YXIgc2VsIG9mIHBjZlFB
-        bGwoInNlbGVjdCIpKXsKICAgIGlmKHNlbC5kaXNhYmxlZHx8IXNlbC5vcHRpb25zfHxzZWwub3B0aW9ucy5sZW5ndGg8MikgY29udGludWU7CiAgICB2YXIg
-        cj1zZWwuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHIud2lkdGg8MjR8fHIuaGVpZ2h0PDE4KSBjb250aW51ZTsKICAgIHZhciBtZXRhPSgoc2VsLm5h
-        bWV8fCIiKSsiICIrKHNlbC5pZHx8IiIpKyIgIisoc2VsLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikpLnRvTG93ZXJDYXNlKCk7CiAgICB2YXIg
-        YWxsTnVtPXRydWU7CiAgICBmb3IodmFyIGk9MDtpPE1hdGgubWluKHNlbC5vcHRpb25zLmxlbmd0aCw1KTtpKyspewogICAgICBpZighL15cZHsxLDJ9KFxz
-        KnN6dFwuP3xccypwY3NcLj8pPyQvaS50ZXN0KChzZWwub3B0aW9uc1tpXS50ZXh0fHxzZWwub3B0aW9uc1tpXS52YWx1ZXx8IiIpLnRyaW0oKSkpeyBhbGxO
-        dW09ZmFsc2U7IGJyZWFrOyB9CiAgICB9CiAgICBpZihhbGxOdW18fG1ldGEuaW5jbHVkZXMoInF0eSIpfHxtZXRhLmluY2x1ZGVzKCJxdWFudCIpfHxtZXRh
-        LmluY2x1ZGVzKCJpbG9zYyIpfHxtZXRhLmluY2x1ZGVzKCJpbG/Fm8SHIil8fG1ldGEuaW5jbHVkZXMoImNvdW50IikpewogICAgICBpZihzZWwuc2VsZWN0
-        ZWRJbmRleCsxPHNlbC5vcHRpb25zLmxlbmd0aCl7CiAgICAgICAgc2VsLnNlbGVjdGVkSW5kZXg9c2VsLnNlbGVjdGVkSW5kZXgrMTsKICAgICAgICBzZWwu
-        ZGlzcGF0Y2hFdmVudChuZXcgRXZlbnQoImlucHV0Iix7YnViYmxlczp0cnVlfSkpOwogICAgICAgIHNlbC5kaXNwYXRjaEV2ZW50KG5ldyBFdmVudCgiY2hh
-        bmdlIix7YnViYmxlczp0cnVlfSkpOwogICAgICAgIHJldHVybiB0cnVlOwogICAgICB9CiAgICB9CiAgfQogIHJldHVybiBmYWxzZTsKfSkoKQonQAoKJEpz
-        UmVtb3ZlQ3BuID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgQCcKICB2YXIgd29yZHM9WyJ1c3XFhCBrb2QiLCJ1c3XFhCByYWJhdCIsInVzdcWE
-        IGt1cG9uIiwicmVtb3ZlIGNvZGUiLCJyZW1vdmUgY291cG9uIiwicmVtb3ZlIHByb21vIiwicmVtb3ZlIGRpc2NvdW50Il07CiAgZm9yKHZhciBiIG9mIHBj
-        ZlFBbGwoImJ1dHRvbixhLFtyb2xlPWJ1dHRvbl0iKSl7CiAgICB2YXIgdD0oYi5pbm5lclRleHR8fGIuZ2V0QXR0cmlidXRlKCJhcmlhLWxhYmVsIil8fCIi
-        KS50b0xvd2VyQ2FzZSgpLnRyaW0oKTsKICAgIGlmKHdvcmRzLnNvbWUodz0+dC5pbmNsdWRlcyh3KSkpeyBiLmNsaWNrKCk7IHJldHVybiB0cnVlOyB9CiAg
-        fQogIGZvcih2YXIgYiBvZiBwY2ZRQWxsKCJbY2xhc3MqPWNvdXBvbiBpXSBidXR0b24sW2NsYXNzKj1wcm9tbyBpXSBidXR0b24sW2NsYXNzKj1kaXNjb3Vu
-        dCBpXSBidXR0b24sW2NsYXNzKj12b3VjaGVyIGldIGJ1dHRvbixbY2xhc3MqPXJhYmF0IGldIGJ1dHRvbixbY2xhc3MqPWtvZCBpXSBidXR0b24sW2NsYXNz
-        Kj1jaGlwIGldIGJ1dHRvbixbZGF0YS10ZXN0aWQqPWNvdXBvbiBpXSBidXR0b24sW2RhdGEtdGVzdGlkKj1wcm9tbyBpXSBidXR0b24iKSl7CiAgICB2YXIg
-        dD0oYi5pbm5lclRleHR8fGIuZ2V0QXR0cmlidXRlKCJhcmlhLWxhYmVsIil8fGIuZ2V0QXR0cmlidXRlKCJ0aXRsZSIpfHwiIikudG9Mb3dlckNhc2UoKS50
-        cmltKCk7CiAgICBpZih0PT09IsOXInx8dD09PSJ4Inx8dC5pbmNsdWRlcygidXN1xYQiKXx8dC5pbmNsdWRlcygidXN1biIpfHx0LmluY2x1ZGVzKCJyZW1v
-        dmUiKXx8dC5pbmNsdWRlcygiZGVsZXRlIil8fHQuaW5jbHVkZXMoImNsZWFyIil8fHQuaW5jbHVkZXMoInd5Y3p5xZvEhyIpKXsgYi5jbGljaygpOyByZXR1
-        cm4gdHJ1ZTsgfQogIH0KICBmb3IodmFyIGVsIG9mIHBjZlFBbGwoImRpdixsaSx0cixzZWN0aW9uLHAsc3BhbiIpKXsKICAgIHZhciB0eD0oZWwuaW5uZXJU
-        ZXh0fHwiIikudG9Mb3dlckNhc2UoKS5yZXBsYWNlKC9ccysvZywiICIpLnRyaW0oKTsKICAgIGlmKHR4Lmxlbmd0aD4xNDB8fCEvKHV3emdsxJlkbmlvblx3
-        K1xzKyhrdXBvbnxrb2R8cmFiYXQpfHphc3Rvc293YW5cdytccysoa29kfGt1cG9uKXxha3R5d255XHMra29kfGFwcGxpZWRccysoY291cG9ufGNvZGUpKS8u
-        dGVzdCh0eCkpIGNvbnRpbnVlOwogICAgdmFyIHJvdz1lbDsKICAgIGZvcih2YXIgbD0wO2w8MiYmcm93O2wrKyl7CiAgICAgIGZvcih2YXIgcmIgb2Ygcm93
-        LnF1ZXJ5U2VsZWN0b3JBbGwoImJ1dHRvbixhLFtyb2xlPWJ1dHRvbl0iKSl7CiAgICAgICAgdmFyIHJ0PShyYi5pbm5lclRleHR8fHJiLmdldEF0dHJpYnV0
-        ZSgiYXJpYS1sYWJlbCIpfHwiIikudG9Mb3dlckNhc2UoKS50cmltKCk7CiAgICAgICAgaWYocnQ9PT0idXN1xYQifHxydD09PSJ1c3VuInx8cnQ9PT0icmVt
-        b3ZlInx8cnQ9PT0iw5cifHxydD09PSJ4Iil7IHJiLmNsaWNrKCk7IHJldHVybiB0cnVlOyB9CiAgICAgIH0KICAgICAgcm93PXJvdy5wYXJlbnRFbGVtZW50
-        OwogICAgfQogIH0KICByZXR1cm4gZmFsc2U7Cn0pKCkKJ0AKCiRKc1NlYXJjaEZvY3VzID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgQCcKICB2
-        YXIgcz1wY2ZRQWxsKCJpbnB1dFt0eXBlPXNlYXJjaF0saW5wdXRbbmFtZSo9c2VhcmNoIGldLGlucHV0W25hbWUqPXF1ZXJ5IGldLGlucHV0W25hbWU9cV0s
-    )"
-    b64 .= "
-    (LTrim Join
-        aW5wdXRbcGxhY2Vob2xkZXIqPXN6dWsgaV0saW5wdXRbcGxhY2Vob2xkZXIqPXpuYWpkxbogaV0saW5wdXRbcGxhY2Vob2xkZXIqPXNlYXJjaCBpXSxpbnB1
-        dFthcmlhLWxhYmVsKj1zenVrIGldLGlucHV0W2FyaWEtbGFiZWwqPXNlYXJjaCBpXSxpbnB1dFtkYXRhLXRlc3RpZCo9c2VhcmNoIGldIikuZmluZChlbD0+
-        ewogICAgaWYoZWwuZGlzYWJsZWR8fGVsLnJlYWRPbmx5KSByZXR1cm4gZmFsc2U7CiAgICB2YXIgcj1lbC5nZXRCb3VuZGluZ0NsaWVudFJlY3QoKTsKICAg
-        IHJldHVybiByLndpZHRoPjQwJiZyLmhlaWdodD4xNDsKICB9KTsKICBpZighcykgcmV0dXJuIGZhbHNlOwogIHMuc2Nyb2xsSW50b1ZpZXcoe2Jsb2NrOiJj
-        ZW50ZXIiLGJlaGF2aW9yOiJpbnN0YW50In0pOwogIHMuY2xpY2soKTsKICBzLmZvY3VzKCk7CiAgdHJ5eyBzLnNlbGVjdCgpOyB9Y2F0Y2goZSl7fQogIHJl
-        dHVybiB0cnVlOwp9KSgpCidACgokSnNTZWFyY2hTdWJtaXQgPSAnKGZ1bmN0aW9uKCl7JyArICRKc0hlbHBlcnMgKyBAJwogIHZhciBzPWRvY3VtZW50LmFj
-        dGl2ZUVsZW1lbnQ7CiAgaWYoIXN8fHMudGFnTmFtZSE9PSJJTlBVVCIpewogICAgcz1wY2ZRQWxsKCJpbnB1dFt0eXBlPXNlYXJjaF0saW5wdXRbbmFtZSo9
-        c2VhcmNoIGldLGlucHV0W25hbWUqPXF1ZXJ5IGldLGlucHV0W25hbWU9cV0saW5wdXRbcGxhY2Vob2xkZXIqPXN6dWsgaV0saW5wdXRbcGxhY2Vob2xkZXIq
-        PXNlYXJjaCBpXSIpLmZpbmQoZWw9Pnt2YXIgcj1lbC5nZXRCb3VuZGluZ0NsaWVudFJlY3QoKTsgcmV0dXJuIHIud2lkdGg+NDAmJnIuaGVpZ2h0PjE0O30p
-        OwogIH0KICBpZighcykgcmV0dXJuIGZhbHNlOwogIHZhciBjdXI9cy5wYXJlbnRFbGVtZW50OwogIGZvcih2YXIgbHZsPTA7IGx2bDwzICYmIGN1cjsgbHZs
-        KyspewogICAgZm9yKHZhciBiIG9mIGN1ci5xdWVyeVNlbGVjdG9yQWxsKCJidXR0b25bdHlwZT1zdWJtaXRdLGJ1dHRvblthcmlhLWxhYmVsKj1zenVrIGld
-        LGJ1dHRvblthcmlhLWxhYmVsKj1zZWFyY2ggaV0sYnV0dG9uW2RhdGEtdGVzdGlkKj1zZWFyY2ggaV0iKSl7CiAgICAgIGlmKGIuZGlzYWJsZWQpIGNvbnRp
-        bnVlOwogICAgICB2YXIgYnI9Yi5nZXRCb3VuZGluZ0NsaWVudFJlY3QoKTsKICAgICAgaWYoYnIud2lkdGg+MTQmJmJyLmhlaWdodD4xNCl7IGIuY2xpY2so
-        KTsgcmV0dXJuIHRydWU7IH0KICAgIH0KICAgIGN1cj1jdXIucGFyZW50RWxlbWVudDsKICB9CiAgcmV0dXJuIGZhbHNlOwp9KSgpCidACgokSnNGaW5kSW5w
-        Q29yZSA9IEAnCiAgdmFyIGV4Y2w9Lyhwb3N0YWx8emlwfHBvY3p0fHNtc3xvdHB8MmZhfHBpbnx2ZXJpZnl8d2VyeWZ8Ymxpa3xjdnZ8Y3ZjfGNhcmR8a2Fy
-        dGF8ZW1haWx8bWFpbHxwYXNzfGhhc2x8cGhvbmV8dGVsfHNlYXJjaHxzenVrYWp8c3p1a2Fzenxsb2dpbnx1c2VyfG5pcHxyZWdvbikvaTsKICB2YXIgc2Vs
-        cz0iaW5wdXRbbmFtZT1yZWR1Y3Rpb25zXSxpbnB1dFtuYW1lPWRpc2NvdW50X25hbWVdLGlucHV0W25hbWU9Y291cG9uX2NvZGVdLGlucHV0I2NvdXBvbl9j
-        b2RlLGlucHV0W25hbWUqPXByb21vY29kZSBpXSxpbnB1dFtuYW1lKj1yZWJhdGUgaV0saW5wdXRbbmFtZSo9ZGlzY291bnRfY29kZSBpXSwud2MtYmxvY2st
-        Y29tcG9uZW50cy10b3RhbHMtY291cG9uX19pbnB1dCBpbnB1dCxpbnB1dFtuYW1lKj1jb3Vwb24gaV0saW5wdXRbbmFtZSo9cHJvbW8gaV0saW5wdXRbbmFt
-        ZSo9dm91Y2hlciBpXSxpbnB1dFtuYW1lKj1kaXNjb3VudCBpXSxpbnB1dFtuYW1lKj1yYWJhdCBpXSxpbnB1dFtuYW1lKj1rb2QgaV0saW5wdXRbaWQqPWNv
-        dXBvbiBpXSxpbnB1dFtpZCo9cHJvbW8gaV0saW5wdXRbaWQqPXZvdWNoZXIgaV0saW5wdXRbaWQqPWRpc2NvdW50IGldLGlucHV0W2lkKj1yYWJhdCBpXSxp
-        bnB1dFtpZCo9a29kIGldLGlucHV0W3BsYWNlaG9sZGVyKj1rb2QgaV0saW5wdXRbcGxhY2Vob2xkZXIqPWt1cG9uIGldLGlucHV0W3BsYWNlaG9sZGVyKj1y
-        YWJhdCBpXSxpbnB1dFtwbGFjZWhvbGRlcio9cHJvbW8gaV0saW5wdXRbcGxhY2Vob2xkZXIqPWNvdXBvbiBpXSxpbnB1dFtwbGFjZWhvbGRlcio9dm91Y2hl
-        ciBpXSxpbnB1dFtwbGFjZWhvbGRlcio9ZGlzY291bnQgaV0saW5wdXRbYXJpYS1sYWJlbCo9a29kIGldLGlucHV0W2FyaWEtbGFiZWwqPWt1cG9uIGldLGlu
-        cHV0W2FyaWEtbGFiZWwqPXByb21vIGldLGlucHV0W2FyaWEtbGFiZWwqPWNvdXBvbiBpXSxpbnB1dFthcmlhLWxhYmVsKj1kaXNjb3VudCBpXSxpbnB1dFtk
-        YXRhLXRlc3RpZCo9Y291cG9uIGldLGlucHV0W2RhdGEtdGVzdGlkKj1wcm9tbyBpXSxpbnB1dFtkYXRhLXRlc3RpZCo9dm91Y2hlciBpXSxpbnB1dFtkYXRh
-        LXRlc3RpZCo9Y29kZSBpXSxpbnB1dFtwbGFjZWhvbGRlcio9Ym9uIGldLGlucHV0W3BsYWNlaG9sZGVyKj16bmnFvGsgaV0saW5wdXRbbmFtZT1jb2RlXSxp
-        bnB1dFtpZD1jb2RlXSI7CiAgZnVuY3Rpb24gcGNmRmluZENvdXBvbklucHV0KCl7CiAgICBmb3IodmFyIGVsIG9mIHBjZlFBbGwoc2VscykpewogICAgICBp
-        ZihlbC5kaXNhYmxlZHx8ZWwucmVhZE9ubHkpIGNvbnRpbnVlOwogICAgICB2YXIgdHA9KGVsLnR5cGV8fCJ0ZXh0IikudG9Mb3dlckNhc2UoKTsKICAgICAg
-        aWYodHA9PT0iaGlkZGVuInx8dHA9PT0iY2hlY2tib3gifHx0cD09PSJyYWRpbyJ8fHRwPT09InN1Ym1pdCJ8fHRwPT09ImJ1dHRvbiJ8fHRwPT09ImVtYWls
-        Inx8dHA9PT0icGFzc3dvcmQifHx0cD09PSJ0ZWwiKSBjb250aW51ZTsKICAgICAgdmFyIG1ldGE9KChlbC5uYW1lfHwiIikrIiAiKyhlbC5pZHx8IiIpKyIg
-        IisoZWwucGxhY2Vob2xkZXJ8fCIiKSsiICIrKGVsLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikpOwogICAgICBpZihleGNsLnRlc3QobWV0YSkp
-        IGNvbnRpbnVlOwogICAgICB2YXIgcj1lbC5nZXRCb3VuZGluZ0NsaWVudFJlY3QoKTsKICAgICAgaWYoci53aWR0aD4zNSYmci5oZWlnaHQ+MTQpIHJldHVy
-        biBlbDsKICAgIH0KICAgIHJldHVybiBudWxsOwogIH0KICBmdW5jdGlvbiBwY2ZDbGlja0FwcGx5Rm9yKGlucCl7CiAgICB2YXIgYmFkPS8oemFtw7N3fHph
-        bW93fHphcMWCYcSHfHphcGxhY3xrdXB1anxrdXBccyt0ZXJhenxwxYJhdG5vfHBsYXRub3xrYXNhfGRvXHMra2FzeXxwcnplamTFulxzK2RhbGVqfGtvbnR5
-        bnV1anxjaGVja291dHxwbGFjZVxzK29yZGVyfHBheVxzK25vd3xidXlccytub3d8ZG9ccytrb3N6eWthfHRvXHMrY2FydHx0b1xzK2JhZ3x1c3XFhHx1c3Vu
-        fHd5Y3p5xZvEh3xyZW1vdmV8ZGVsZXRlfGNhbmNlbHxhbnVsdWopL2k7CiAgICB2YXIgZ29vZD0vKD86XnxbXHMuLDo7IT8oKVxbXF0tXSkoemFzdG9zdWp8
-        YWt0eXd1anx1xbx5anx1enlqfGRvZGFqfHphdHdpZXJkxbp8emF0d2llcmR6fHNwcmF3ZMW6fHNwcmF3ZHp8b2t8YXBwbHl8cmVkZWVtfHByemVsaWN6KSg/
-        OiR8W1xzLiw6OyE/KClcW1xdLV0pL2k7CiAgICBmdW5jdGlvbiB0cnlDbGlja0J0bnMobGlzdCl7CiAgICAgIGZvcih2YXIgYiBvZiBsaXN0KXsKICAgICAg
-        ICBpZihiLmRpc2FibGVkfHxiLmdldEF0dHJpYnV0ZSgiYXJpYS1kaXNhYmxlZCIpPT09InRydWUiKSBjb250aW51ZTsKICAgICAgICB2YXIgcj1iLmdldEJv
-        dW5kaW5nQ2xpZW50UmVjdCgpOyBpZihyLndpZHRoPDE2fHxyLmhlaWdodDwxNCkgY29udGludWU7CiAgICAgICAgdmFyIGw9KChiLmlubmVyVGV4dHx8Yi52
-        YWx1ZXx8Yi5nZXRBdHRyaWJ1dGUoImFyaWEtbGFiZWwiKXx8IiIpLnRyaW0oKSk7CiAgICAgICAgaWYoIWx8fGwubGVuZ3RoPjM1fHxiYWQudGVzdChsKSkg
-        Y29udGludWU7CiAgICAgICAgaWYoZ29vZC50ZXN0KGwpKXsgYi5jbGljaygpOyByZXR1cm4gdHJ1ZTsgfQogICAgICB9CiAgICAgIHJldHVybiBmYWxzZTsK
-        ICAgIH0KICAgIHZhciBjdXI9aW5wLnBhcmVudEVsZW1lbnQ7CiAgICBmb3IodmFyIGx2bD0wOyBsdmw8NCAmJiBjdXI7IGx2bCsrKXsKICAgICAgaWYodHJ5
-        Q2xpY2tCdG5zKGN1ci5xdWVyeVNlbGVjdG9yQWxsKCJidXR0b24saW5wdXRbdHlwZT1zdWJtaXRdLFtyb2xlPWJ1dHRvbl0iKSkpIHJldHVybiB0cnVlOwog
-        ICAgICBjdXI9Y3VyLnBhcmVudEVsZW1lbnQ7CiAgICB9CiAgICBpZihpbnAuZm9ybSAmJiB0cnlDbGlja0J0bnMoaW5wLmZvcm0ucXVlcnlTZWxlY3RvckFs
-        bCgiYnV0dG9uLGlucHV0W3R5cGU9c3VibWl0XSxbcm9sZT1idXR0b25dIikpKSByZXR1cm4gdHJ1ZTsKICAgIHZhciBnb29kU3VibWl0PS9eKD864oaSfD58
-        wrt8XCt84pyTfG9rKT8kL2k7CiAgICB2YXIgZlNjb3BlPWlucC5mb3JtfHxpbnAucGFyZW50RWxlbWVudDsKICAgIGlmKGZTY29wZSl7CiAgICAgIGZvcih2
-        YXIgc2Igb2YgZlNjb3BlLnF1ZXJ5U2VsZWN0b3JBbGwoImJ1dHRvblt0eXBlPXN1Ym1pdF0saW5wdXRbdHlwZT1zdWJtaXRdIikpewogICAgICAgIGlmKHNi
-        LmRpc2FibGVkfHxzYi5nZXRBdHRyaWJ1dGUoImFyaWEtZGlzYWJsZWQiKT09PSJ0cnVlIikgY29udGludWU7CiAgICAgICAgdmFyIHNyPXNiLmdldEJvdW5k
-        aW5nQ2xpZW50UmVjdCgpOyBpZihzci53aWR0aDwxNnx8c3IuaGVpZ2h0PDE0KSBjb250aW51ZTsKICAgICAgICB2YXIgc2w9KHNiLmlubmVyVGV4dHx8c2Iu
-        dmFsdWV8fHNiLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikudHJpbSgpOwogICAgICAgIGlmKGJhZC50ZXN0KHNsKSkgY29udGludWU7CiAgICAg
-        ICAgaWYoZ29vZFN1Ym1pdC50ZXN0KHNsKXx8Z29vZC50ZXN0KHNsKSl7IHNiLmNsaWNrKCk7IHJldHVybiB0cnVlOyB9CiAgICAgIH0KICAgIH0KICAgIHZh
-        ciBpcj1pbnAuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7CiAgICB2YXIgbmVhcj1wY2ZRQWxsKCJidXR0b24saW5wdXRbdHlwZT1zdWJtaXRdIikuZmlsdGVy
-        KGI9PnsKICAgICAgdmFyIGJyPWIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7CiAgICAgIHJldHVybiBNYXRoLmFicyhici50b3AtaXIudG9wKTwxMTAgJiYg
-        TWF0aC5hYnMoYnIubGVmdC1pci5yaWdodCk8MjYwOwogICAgfSk7CiAgICByZXR1cm4gdHJ5Q2xpY2tCdG5zKG5lYXIpOwogIH0KJ0AKCiRKc0V4cGFuZENv
-        dXBvbiA9ICcoZnVuY3Rpb24oKXsnICsgJEpzSGVscGVycyArICRKc0ZpbmRJbnBDb3JlICsgQCcKICBpZihwY2ZGaW5kQ291cG9uSW5wdXQoKSkgcmV0dXJu
-        ICJIQVNfSU5QVVQiOwogIHZhciB0dz1bImtvZHkgaSBrdXBvbnkiLCJrb2QgaSBrdXBvbiIsIm1hbSBrb2QiLCJtYXN6IGtvZCIsInBvc2lhZGFtIGtvZCIs
-        ImtvZCByYWJhdG93eSIsImtvZCBwcm9tb2N5am55Iiwia29kIHpuacW8a293eSIsImtvZHkgcmFiYXRvd2UiLCJkb2RhaiBrb2QiLCJkb2RhaiBrdXBvbiIs
-        IndwaXN6IGtvZCIsIndwcm93YWTFuiBrb2QiLCJ1xbx5aiBrb2R1IiwidcW8eWoga3Vwb251IiwiYWt0eXd1aiBrb2QiLCJrdXBvbiByYWJhdG93eSIsImJv
-        biByYWJhdG93eSIsImtvZHkgcmFiYXRvd2UgaSBrYXJ0eSIsInByb21vIGNvZGUiLCJkaXNjb3VudCBjb2RlIiwiY291cG9uIGNvZGUiLCJhZGQgcHJvbW8i
-        LCJhZGQgY291cG9uIiwiaGF2ZSBhIHByb21vIiwiaGF2ZSBhIGNvZGUiLCJlbnRlciBwcm9tbyIsImVudGVyIGNvZGUiLCJ2b3VjaGVyIGNvZGUiXTsKICB2
-        YXIgcGF5Tm89Lyh6YW3Ds3d8emFtb3d8emFwxYJhxId8emFwbGFjfGt1cHVqfHDFgmF0bm98cGxhdG5vfGRvc3Rhd3xkZWxpdmVyeXxjaGVja291dHxwbGFj
-        ZSBvcmRlcnxwYXkgbm93fGthc2F8cHJlbWl1bSkvaTsKICB2YXIgYWRkQnRuUmU9L14oZG9kYWp8d3Bpc3p8dcW8eWp8cm96d2nFhHxha3R5d3VqfGFkZHxh
-        cHBseXxlbnRlcnxcKykkL2k7CiAgdmFyIGFsbEJ0bnM9cGNmUUFsbCgiYnV0dG9uLHN1bW1hcnksW3JvbGU9YnV0dG9uXSxhLHNwYW5bcm9sZT1idXR0b25d
-        LGRpdlt0YWJpbmRleF0saW5wdXRbdHlwZT1jaGVja2JveF0sbGFiZWwiKTsKICBmb3IodmFyIHQgb2YgYWxsQnRucyl7CiAgICBpZih0LmRpc2FibGVkKSBj
-        b250aW51ZTsKICAgIHZhciByPXQuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHIud2lkdGg8MTR8fHIuaGVpZ2h0PDEyKSBjb250aW51ZTsKICAgIHZh
-        ciB0eD0odC5pbm5lclRleHR8fHQuZ2V0QXR0cmlidXRlKCJhcmlhLWxhYmVsIil8fCIiKS50b0xvd2VyQ2FzZSgpLnJlcGxhY2UoL1xzKy9nLCIgIikudHJp
-        bSgpOwogICAgaWYoIXR4fHx0eC5sZW5ndGg+ODB8fHBheU5vLnRlc3QodHgpKSBjb250aW51ZTsKICAgIGlmKHR3LnNvbWUodz0+dHguaW5jbHVkZXModykp
-        KXsKICAgICAgaWYodC50YWdOYW1lPT09IkJVVFRPTiJ8fHQudGFnTmFtZT09PSJTVU1NQVJZInx8dC5nZXRBdHRyaWJ1dGUoInJvbGUiKT09PSJidXR0b24i
-        fHx0LnRhZ05hbWU9PT0iQSJ8fHQudHlwZT09PSJjaGVja2JveCIpewogICAgICAgIHRyeXsgdC5zY3JvbGxJbnRvVmlldyh7YmxvY2s6ImNlbnRlciIsYmVo
-        YXZpb3I6Imluc3RhbnQifSk7IHQuY2xpY2soKTsgcmV0dXJuICJFWFBBTkRFRCI7IH1jYXRjaChlKXt9CiAgICAgIH0KICAgICAgdmFyIHA9dC5wYXJlbnRF
-        bGVtZW50OwogICAgICBmb3IodmFyIGx2bD0wOyBsdmw8MyAmJiBwOyBsdmwrKyl7CiAgICAgICAgZm9yKHZhciBhYiBvZiBwLnF1ZXJ5U2VsZWN0b3JBbGwo
-        ImJ1dHRvbixhLFtyb2xlPWJ1dHRvbl0iKSl7CiAgICAgICAgICBpZihhYj09PXR8fGFiLmRpc2FibGVkKSBjb250aW51ZTsKICAgICAgICAgIHZhciBhYnI9
-        YWIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKGFici53aWR0aDwxNHx8YWJyLmhlaWdodDwxMikgY29udGludWU7CiAgICAgICAgICB2YXIgYWJ0PShh
-        Yi5pbm5lclRleHR8fGFiLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikudHJpbSgpOwogICAgICAgICAgaWYoYWJ0JiYhcGF5Tm8udGVzdChhYnQp
-        JiZhZGRCdG5SZS50ZXN0KGFidCkpewogICAgICAgICAgICB0cnl7IGFiLnNjcm9sbEludG9WaWV3KHtibG9jazoiY2VudGVyIixiZWhhdmlvcjoiaW5zdGFu
-        dCJ9KTsgYWIuY2xpY2soKTsgcmV0dXJuICJFWFBBTkRFRCI7IH1jYXRjaChlKXt9CiAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIHA9cC5wYXJlbnRF
-        bGVtZW50OwogICAgICB9CiAgICAgIHRyeXsgdC5zY3JvbGxJbnRvVmlldyh7YmxvY2s6ImNlbnRlciIsYmVoYXZpb3I6Imluc3RhbnQifSk7IHQuY2xpY2so
-        KTsgcmV0dXJuICJFWFBBTkRFRCI7IH1jYXRjaChlKXt9CiAgICB9CiAgfQogIGZvcih2YXIgaCBvZiBwY2ZRQWxsKCJkaXYsc3BhbixwLGgyLGgzLGg0Iikp
-        ewogICAgdmFyIGh0PShoLmlubmVyVGV4dHx8IiIpLnRvTG93ZXJDYXNlKCkucmVwbGFjZSgvXHMrL2csIiAiKS50cmltKCk7CiAgICBpZighaHR8fGh0Lmxl
-        bmd0aD40Mnx8cGF5Tm8udGVzdChodCkpIGNvbnRpbnVlOwogICAgaWYoaC5jaGlsZHJlbi5sZW5ndGg+MikgY29udGludWU7CiAgICBpZigvXihrb2R5IGkg
-        a3Vwb255fGtvZCByYWJhdG93eXxrb2QgcHJvbW9jeWpueXxrdXBvbiByYWJhdG93eXxtYXN6IGtvZC4qfHBvc2lhZGFtIGtvZC4qfGtvZHkgcmFiYXRvd2Uu
-        KikkL2kudGVzdChodCkpewogICAgICB2YXIgcm93PWgucGFyZW50RWxlbWVudDsKICAgICAgZm9yKHZhciBybD0wOyBybDwzICYmIHJvdzsgcmwrKyl7CiAg
-        ICAgICAgZm9yKHZhciByYiBvZiByb3cucXVlcnlTZWxlY3RvckFsbCgiYnV0dG9uLGEsW3JvbGU9YnV0dG9uXSIpKXsKICAgICAgICAgIGlmKHJiLmRpc2Fi
-        bGVkKSBjb250aW51ZTsKICAgICAgICAgIHZhciByYnI9cmIuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHJici53aWR0aDwxNHx8cmJyLmhlaWdodDwx
-        MikgY29udGludWU7CiAgICAgICAgICB2YXIgcmJ0PShyYi5pbm5lclRleHR8fHJiLmdldEF0dHJpYnV0ZSgiYXJpYS1sYWJlbCIpfHwiIikudHJpbSgpOwog
-        ICAgICAgICAgaWYocmJ0JiYhcGF5Tm8udGVzdChyYnQpJiZhZGRCdG5SZS50ZXN0KHJidCkpewogICAgICAgICAgICB0cnl7IHJiLnNjcm9sbEludG9WaWV3
-        KHtibG9jazoiY2VudGVyIixiZWhhdmlvcjoiaW5zdGFudCJ9KTsgcmIuY2xpY2soKTsgcmV0dXJuICJFWFBBTkRFRCI7IH1jYXRjaChlKXt9CiAgICAgICAg
-        ICB9CiAgICAgICAgfQogICAgICAgIHJvdz1yb3cucGFyZW50RWxlbWVudDsKICAgICAgfQogICAgICB0cnl7IGguc2Nyb2xsSW50b1ZpZXcoe2Jsb2NrOiJj
-        ZW50ZXIiLGJlaGF2aW9yOiJpbnN0YW50In0pOyBoLmNsaWNrKCk7IHJldHVybiAiRVhQQU5ERUQiOyB9Y2F0Y2goZSl7fQogICAgfQogIH0KICByZXR1cm4g
-        Ik5PX1RPR0dMRSI7Cn0pKCkKJ0AKCiRKc1ByZXBDb3Vwb25JbnB1dCA9ICcoZnVuY3Rpb24oKXsnICsgJEpzSGVscGVycyArICRKc0ZpbmRJbnBDb3JlICsg
-        QCcKICB2YXIgaW5wPXBjZkZpbmRDb3Vwb25JbnB1dCgpOwogIGlmKCFpbnApIHJldHVybiAiTk9fSU5QVVQiOwogIGlucC5zY3JvbGxJbnRvVmlldyh7Ymxv
-        Y2s6ImNlbnRlciIsYmVoYXZpb3I6Imluc3RhbnQifSk7CiAgaW5wLmNsaWNrKCk7CiAgaW5wLmZvY3VzKCk7CiAgdHJ5eyBpZihpbnAuX3ZhbHVlVHJhY2tl
-        cikgaW5wLl92YWx1ZVRyYWNrZXIuc2V0VmFsdWUoIiIpOyB9Y2F0Y2goZSl7fQogIHRyeXsgaW5wLnNlbGVjdCgpOyB9Y2F0Y2goZSl7fQogIHJldHVybiAi
-        UkVBRFk6IiArIChpbnAudmFsdWV8fCIiKS5sZW5ndGg7Cn0pKCkKJ0AKCiRKc1ZlcmlmeUNvdXBvblZhbCA9ICcoZnVuY3Rpb24oKXsnICsgJEpzSGVscGVy
-        cyArICRKc0ZpbmRJbnBDb3JlICsgQCcKICB2YXIgaW5wPXBjZkZpbmRDb3Vwb25JbnB1dCgpOwogIGlmKCFpbnApIHJldHVybiAiTk9fSU5QVVQiOwogIHJl
-        dHVybiBpbnAudmFsdWV8fCIiOwp9KSgpCidACgokSnNBcHBseVRwbCA9ICcoZnVuY3Rpb24oKXsnICsgJEpzSGVscGVycyArICRKc0ZpbmRJbnBDb3JlICsg
-        QCcKICB2YXIgaW5wPXBjZkZpbmRDb3Vwb25JbnB1dCgpOwogIGlmKCFpbnApIHJldHVybiAiTk9fSU5QVVQiOwogIGlucC5zY3JvbGxJbnRvVmlldyh7Ymxv
-        Y2s6ImNlbnRlciIsYmVoYXZpb3I6Imluc3RhbnQifSk7CiAgaW5wLmZvY3VzKCk7CiAgdmFyIHByZXY9aW5wLnZhbHVlOwogIHZhciBzZXQ9T2JqZWN0Lmdl
-    )"
-    b64 .= "
-    (LTrim Join
-        dE93blByb3BlcnR5RGVzY3JpcHRvcihIVE1MSW5wdXRFbGVtZW50LnByb3RvdHlwZSwidmFsdWUiKS5zZXQ7CiAgc2V0LmNhbGwoaW5wLCJfX0NPREVfXyIp
-        OwogIHRyeXsgaWYoaW5wLl92YWx1ZVRyYWNrZXIpIGlucC5fdmFsdWVUcmFja2VyLnNldFZhbHVlKHByZXYpOyB9Y2F0Y2goZSl7fQogIGlucC5kaXNwYXRj
-        aEV2ZW50KG5ldyBFdmVudCgiaW5wdXQiLHtidWJibGVzOnRydWV9KSk7CiAgaW5wLmRpc3BhdGNoRXZlbnQobmV3IEV2ZW50KCJjaGFuZ2UiLHtidWJibGVz
-        OnRydWV9KSk7CiAgaW5wLmRpc3BhdGNoRXZlbnQobmV3IEtleWJvYXJkRXZlbnQoImtleXVwIix7a2V5OiJhIixidWJibGVzOnRydWV9KSk7CiAgaWYoaW5w
-        LnZhbHVlIT09Il9fQ09ERV9fIil7IHRyeXtpbnAuc2VsZWN0KCk7fWNhdGNoKGUpe30gcmV0dXJuICJORUVEX05BVElWRV9UWVBFIjsgfQogIGlmKCFwY2ZD
-        bGlja0FwcGx5Rm9yKGlucCkpewogICAgaW5wLmRpc3BhdGNoRXZlbnQobmV3IEtleWJvYXJkRXZlbnQoImtleWRvd24iLHtrZXk6IkVudGVyIixjb2RlOiJF
-        bnRlciIsa2V5Q29kZToxMyxidWJibGVzOnRydWV9KSk7CiAgICBpbnAuZGlzcGF0Y2hFdmVudChuZXcgS2V5Ym9hcmRFdmVudCgia2V5dXAiLHtrZXk6IkVu
-        dGVyIixjb2RlOiJFbnRlciIsa2V5Q29kZToxMyxidWJibGVzOnRydWV9KSk7CiAgfQogIHJldHVybiAiQVBQTElFRCI7Cn0pKCkKJ0AKCiRKc0NsaWNrQXBw
-        bHlPbmx5ID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgJEpzRmluZElucENvcmUgKyBAJwogIHZhciBpbnA9cGNmRmluZENvdXBvbklucHV0KCk7
-        CiAgaWYoIWlucCkgcmV0dXJuIGZhbHNlOwogIHJldHVybiBwY2ZDbGlja0FwcGx5Rm9yKGlucCk7Cn0pKCkKJ0AKCiRKc0R1bXBJbnRlcmFjdGl2ZSA9ICco
-        ZnVuY3Rpb24oKXsnICsgJEpzSGVscGVycyArIEAnCiAgdmFyIHBheUJhZD0vKHphbcOzd3x6YW1vd3x6YXDFgmHEh3x6YXBsYWN8a3VwdWp8a3VwXHMrdGVy
-        YXp8cMWCYXRub3xwbGF0bm98ZG9ccytrYXN5fHBsYWNlXHMrb3JkZXJ8cGF5XHMrbm93fGJ1eVxzK25vd3xibGlrfHByemVsZXd5MjR8cGF5dXxwYXlwYWx8
-        Z29vZ2xlXHMrcGF5fGFwcGxlXHMrcGF5KS9pOwogIHZhciBpdGVtcz1bXSwgaWR4PTA7CiAgZm9yKHZhciBlbCBvZiBwY2ZRQWxsKCJpbnB1dCxidXR0b24s
-        c3VtbWFyeSxsYWJlbCxbcm9sZT1idXR0b25dLGRpdlt0YWJpbmRleF0sc3Bhbltyb2xlPWJ1dHRvbl0iKSl7CiAgICBpZihlbC5kaXNhYmxlZCkgY29udGlu
-        dWU7CiAgICB2YXIgdHA9KGVsLnR5cGV8fCIiKS50b0xvd2VyQ2FzZSgpOwogICAgaWYodHA9PT0iaGlkZGVuInx8dHA9PT0icGFzc3dvcmQifHx0cD09PSJl
-        bWFpbCIpIGNvbnRpbnVlOwogICAgdmFyIHI9ZWwuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7CiAgICBpZihyLndpZHRoPDE0fHxyLmhlaWdodDwxMikgY29u
-        dGludWU7CiAgICB2YXIgdHg9KGVsLmlubmVyVGV4dHx8ZWwudmFsdWV8fCIiKS5yZXBsYWNlKC9ccysvZywiICIpLnRyaW0oKS5zbGljZSgwLDY1KTsKICAg
-        IHZhciBtZXRhPSh0eCsiICIrKGVsLm5hbWV8fCIiKSsiICIrKGVsLmlkfHwiIikrIiAiKyhlbC5wbGFjZWhvbGRlcnx8IiIpKyIgIisoZWwuZ2V0QXR0cmli
-        dXRlKCJhcmlhLWxhYmVsIil8fCIiKSk7CiAgICBpZihwYXlCYWQudGVzdChtZXRhKSkgY29udGludWU7CiAgICBpZighdHggJiYgZWwudGFnTmFtZSE9PSJJ
-        TlBVVCIpIGNvbnRpbnVlOwogICAgZWwuc2V0QXR0cmlidXRlKCJkYXRhLXBjZi1pZHgiLCBTdHJpbmcoaWR4KSk7CiAgICBpdGVtcy5wdXNoKHtpOmlkeCwg
-        dGFnOmVsLnRhZ05hbWUudG9Mb3dlckNhc2UoKSwgdDp0cCwgdHh0OnR4LCBwaDooZWwucGxhY2Vob2xkZXJ8fCIiKS5zbGljZSgwLDUwKSwgbm06KGVsLm5h
-        bWV8fCIiKS5zbGljZSgwLDM1KSwgaWQ6KGVsLmlkfHwiIikuc2xpY2UoMCwzNSksIGFsOihlbC5nZXRBdHRyaWJ1dGUoImFyaWEtbGFiZWwiKXx8IiIpLnNs
-        aWNlKDAsNTApfSk7CiAgICBpZHgrKzsKICAgIGlmKGl0ZW1zLmxlbmd0aD49NzApIGJyZWFrOwogIH0KICByZXR1cm4gSlNPTi5zdHJpbmdpZnkoaXRlbXMp
-        Owp9KSgpCidACgokSnNBaUNsaWNrSWR4VHBsID0gJyhmdW5jdGlvbigpeycgKyAkSnNIZWxwZXJzICsgQCcKICB2YXIgcGF5QmFkPS8oemFtw7N3fHphbW93
-        fHphcMWCYcSHfHphcGxhY3xrdXB1anxrdXBccyt0ZXJhenxwxYJhdG5vfHBsYXRub3xkb1xzK2thc3l8cGxhY2VccytvcmRlcnxwYXlccytub3d8YnV5XHMr
-        bm93fGJsaWt8cHJ6ZWxld3kyNHxwYXl1fHBheXBhbHxnb29nbGVccytwYXl8YXBwbGVccytwYXkpL2k7CiAgZm9yKHZhciBlbCBvZiBwY2ZRQWxsKCJbZGF0
-        YS1wY2YtaWR4PVwiX19JRFhfX1wiXSIpKXsKICAgIHZhciBsPShlbC5pbm5lclRleHR8fGVsLnZhbHVlfHxlbC5nZXRBdHRyaWJ1dGUoImFyaWEtbGFiZWwi
-        KXx8IiIpOwogICAgaWYocGF5QmFkLnRlc3QobCkpIHJldHVybiBmYWxzZTsKICAgIGVsLnNjcm9sbEludG9WaWV3KHtibG9jazoiY2VudGVyIixiZWhhdmlv
-        cjoiaW5zdGFudCJ9KTsKICAgIGVsLmNsaWNrKCk7CiAgICByZXR1cm4gdHJ1ZTsKICB9CiAgcmV0dXJuIGZhbHNlOwp9KSgpCidACgokSnNBaUZpbGxJZHhU
-        cGwgPSAnKGZ1bmN0aW9uKCl7JyArICRKc0hlbHBlcnMgKyBAJwogIGZvcih2YXIgaW5wIG9mIHBjZlFBbGwoIltkYXRhLXBjZi1pZHg9XCJfX0lEWF9fXCJd
-        IikpewogICAgaWYoaW5wLnRhZ05hbWUhPT0iSU5QVVQiKSByZXR1cm4gIk5PX0lOUFVUIjsKICAgIGlucC5zY3JvbGxJbnRvVmlldyh7YmxvY2s6ImNlbnRl
-        ciIsYmVoYXZpb3I6Imluc3RhbnQifSk7CiAgICBpbnAuZm9jdXMoKTsKICAgIHZhciBzZXQ9T2JqZWN0LmdldE93blByb3BlcnR5RGVzY3JpcHRvcihIVE1M
-        SW5wdXRFbGVtZW50LnByb3RvdHlwZSwidmFsdWUiKS5zZXQ7CiAgICBzZXQuY2FsbChpbnAsIiIpOwogICAgaW5wLmRpc3BhdGNoRXZlbnQobmV3IEV2ZW50
-        KCJpbnB1dCIse2J1YmJsZXM6dHJ1ZX0pKTsKICAgIHNldC5jYWxsKGlucCwiX19DT0RFX18iKTsKICAgIGlucC5kaXNwYXRjaEV2ZW50KG5ldyBFdmVudCgi
-        aW5wdXQiLHtidWJibGVzOnRydWV9KSk7CiAgICBpbnAuZGlzcGF0Y2hFdmVudChuZXcgRXZlbnQoImNoYW5nZSIse2J1YmJsZXM6dHJ1ZX0pKTsKICAgIGlm
-        KGlucC52YWx1ZSE9PSJfX0NPREVfXyIpeyB0cnl7aW5wLnNlbGVjdCgpO31jYXRjaChlKXt9IHJldHVybiAiTkVFRF9OQVRJVkVfVFlQRSI7IH0KICAgIHJl
-        dHVybiAiRklMTEVEIjsKICB9CiAgcmV0dXJuICJOT19JTlBVVCI7Cn0pKCkKJ0AKCiRKc0FsZXJ0cyA9ICcoZnVuY3Rpb24oKXsnICsgJEpzSGVscGVycyAr
-        IEAnCiAgdmFyIG91dD1bXTsKICBmb3IodmFyIGVsIG9mIHBjZlFBbGwoIltyb2xlPWFsZXJ0XSxbYXJpYS1saXZlXSxbY2xhc3MqPWFsZXJ0IGldLFtjbGFz
-        cyo9d2FybmluZyBpXSxbY2xhc3MqPWZlZWRiYWNrIGldLFtjbGFzcyo9aW52YWxpZCBpXSxbY2xhc3MqPWVycm9yIGldLFtjbGFzcyo9bm90aWNlIGldLFtj
-        bGFzcyo9bWVzc2FnZSBpXSxbY2xhc3MqPW1zZyBpXSxbY2xhc3MqPWRpc2NvdW50IGldLFtjbGFzcyo9Y291cG9uIGldLFtjbGFzcyo9dm91Y2hlciBpXSxb
-        Y2xhc3MqPXJhYmF0IGldLFtjbGFzcyo9dG9hc3QgaV0sW2RhdGEtdGVzdGlkKj10b2FzdCBpXSxbZGF0YS10ZXN0aWQqPWFsZXJ0IGldIikpewogICAgdmFy
-        IHI9ZWwuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7IGlmKHIud2lkdGg8MTB8fHIuaGVpZ2h0PDgpIGNvbnRpbnVlOwogICAgdmFyIHR4PShlbC5pbm5lclRl
-        eHR8fCIiKS5yZXBsYWNlKC9ccysvZywiICIpLnRyaW0oKTsKICAgIGlmKHR4Lmxlbmd0aD49NCYmdHgubGVuZ3RoPD0yMjAmJm91dC5pbmRleE9mKHR4KT09
-        PS0xKSBvdXQucHVzaCh0eCk7CiAgICBpZihvdXQubGVuZ3RoPj0xMikgYnJlYWs7CiAgfQogIHJldHVybiBvdXQuam9pbigiIHwgIik7Cn0pKCkKJ0AKCiRD
-        b3Vwb25MaXN0ID0gQCgkSm9icy5jb3Vwb25zKQokVG90YWxDb3VudCA9ICRDb3Vwb25MaXN0LkNvdW50CiRQcm9kS2V5ID0gJycKJENhcnRSZWFkeSA9ICRm
-        YWxzZQokQ2FydEJhc2VVcmwgPSAnJwokRW1wdHlTdHJpa2VzID0gMAokQmxhbmtCbG9ja2VkID0gJGZhbHNlCnRyeSB7CiAgICBmb3JlYWNoICgkYyBpbiAk
-        Q291cG9uTGlzdCkgewogICAgICAgIGlmIChUZXN0LVBhdGggLUxpdGVyYWxQYXRoICRTdG9wRmxhZykgeyBicmVhayB9CiAgICAgICAgJHN0ZXBzID0gTmV3
-        LU9iamVjdCBTeXN0ZW0uQ29sbGVjdGlvbnMuR2VuZXJpYy5MaXN0W3N0cmluZ10KICAgICAgICBTZXQtU3RlcCAkYy5jb2RlICRjLmlkeCAkVG90YWxDb3Vu
-        dCAoJ1snICsgJGMuaWR4ICsgJy8nICsgJFRvdGFsQ291bnQgKyAnXSBBbmFsaXphIHdhcnVua8OzdyBkbGEgJyArICRjLmNvZGUgKyAnLi4uJykKICAgICAg
-        ICBpZiAoJGMucmVxdWlyZXNfYXBwKSB7ICRzdGVwcy5BZGQoJ1V3YWdhOiBrb2Qgb3puYWN6b255IGpha28gZG8gYXBsaWthY2ppIG1vYmlsbmVqJykgfQog
-        ICAgICAgICRteVByb2RLZXkgPSAoW3N0cmluZ10kYy5jYXRlZ29yeSkuVHJpbSgpLlRvTG93ZXIoKSArICd8JyArIChbc3RyaW5nXSRjLmtleXdvcmQpLlRy
-        aW0oKS5Ub0xvd2VyKCkKCiAgICAgICAgaWYgKCRCbGFua0Jsb2NrZWQpIHsKICAgICAgICAgICAgU2F2ZS1SZXMgJGMuaWR4ICRjLmNvZGUgJ21hbnVhbF9u
-        ZWVkZWQnICdTa2xlcCB6d3LDs2NpxYIgcHVzdMSFIHN0cm9uxJkgbHViIGJsb2thZMSZIGJvdMOzdyDigJQgc3Byw7NidWogdyB0cnliaWUgd2lkb2N6bmVq
-        IHByemVnbMSFZGFya2kuJyAnJyAkc3RlcHMuVG9BcnJheSgpCiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgfQogICAgICAgIGlmICgkRW1wdHlTdHJp
-        a2VzIC1nZSAyIC1hbmQgLW5vdCAkQ2FydFJlYWR5KSB7CiAgICAgICAgICAgIFNhdmUtUmVzICRjLmlkeCAkYy5jb2RlICdtYW51YWxfbmVlZGVkJyAnTmll
-        IHVkYcWCbyBzacSZIGF1dG9tYXR5Y3puaWUgZG9kYcSHIHByb2R1a3R1IGRvIGtvc3p5a2Eg4oCUIHNwcsOzYnVqIHcgdHJ5YmllIHdpZG9jem5laiBwcnpl
-        Z2zEhWRhcmtpLicgJycgJHN0ZXBzLlRvQXJyYXkoKQogICAgICAgICAgICBjb250aW51ZQogICAgICAgIH0KICAgICAgICBpZiAoLW5vdCAkQ2FydFJlYWR5
-        IC1vciAoJFByb2RLZXkgLW5lICRteVByb2RLZXkgLWFuZCAkbXlQcm9kS2V5IC1uZSAnfCcpKSB7CiAgICAgICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMu
-        aWR4ICRUb3RhbENvdW50ICgnWycgKyAkYy5pZHggKyAnLycgKyAkVG90YWxDb3VudCArICddIE90d2llcmFuaWUgc2tsZXB1ICcgKyAkSm9icy5zdG9yZV91
-        cmwgKyAnLi4uJykKICAgICAgICAgICAgU2VuZC1DRFAgJ1BhZ2UubmF2aWdhdGUnIEB7IHVybCA9ICRKb2JzLnN0b3JlX3VybCB9IHwgT3V0LU51bGwKICAg
-        ICAgICAgICAgV2FpdC1QYWdlUmVhZHkgNzUwMAogICAgICAgICAgICBpZiAoRXZhbC1KUyAkSnNDb29raWVzKSB7IFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29u
-        ZHMgNjAwIH0KICAgICAgICAgICAgaWYgKEV2YWwtSlMgJEpzQ29va2llcykgeyBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDQwMCB9CiAgICAgICAgICAg
-        IFNuYXAtU2NyZWVuCiAgICAgICAgICAgICRzdGVwcy5BZGQoJ090d2FydG8gJyArICRKb2JzLnN0b3JlX3VybCkKICAgICAgICAgICAgJGhvbWVMZW4gPSBb
-        aW50XShFdmFsLUpTICdkb2N1bWVudC5ib2R5P2RvY3VtZW50LmJvZHkuaW5uZXJUZXh0LnRyaW0oKS5sZW5ndGg6MCcpCiAgICAgICAgICAgIGlmICgkaG9t
-        ZUxlbiAtbHQgMjAgLWFuZCAtbm90IChFdmFsLUpTICRKc0NhcHRjaGEpKSB7CiAgICAgICAgICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDE4
-        MDAKICAgICAgICAgICAgICAgICRob21lTGVuID0gW2ludF0oRXZhbC1KUyAnZG9jdW1lbnQuYm9keT9kb2N1bWVudC5ib2R5LmlubmVyVGV4dC50cmltKCku
-        bGVuZ3RoOjAnKQogICAgICAgICAgICAgICAgaWYgKCRob21lTGVuIC1sdCAyMCkgewogICAgICAgICAgICAgICAgICAgICRCbGFua0Jsb2NrZWQgPSAkdHJ1
-        ZQogICAgICAgICAgICAgICAgICAgIFNhdmUtUmVzICRjLmlkeCAkYy5jb2RlICdtYW51YWxfbmVlZGVkJyAnU2tsZXAgendyw7NjacWCIHB1c3TEhSBzdHJv
-        bsSZIChtb8W8bGl3YSBibG9rYWRhIGJvdMOzdykg4oCUIHNwcsOzYnVqIHcgdHJ5YmllIHdpZG9jem5laiBwcnplZ2zEhWRhcmtpLicgJycgJHN0ZXBzLlRv
-        QXJyYXkoKQogICAgICAgICAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGlmIChFdmFs
-        LUpTICRKc0NhcHRjaGEpIHsKICAgICAgICAgICAgICAgIGlmICgkSm9icy52aXNpYmxlKSB7CiAgICAgICAgICAgICAgICAgICAgU2V0LVN0ZXAgJGMuY29k
-        ZSAkYy5pZHggJFRvdGFsQ291bnQgJ1d5a3J5dG8gQ0FQVENIQSDigJQgcm96d2nEhcW8IHcgb2tuaWUgcHJ6ZWdsxIVkYXJraSAoMjVzKS4uLicKICAgICAg
-        ICAgICAgICAgICAgICBmb3IgKCRjdyA9IDA7ICRjdyAtbHQgMTc7ICRjdysrKSB7CiAgICAgICAgICAgICAgICAgICAgICAgIGlmIChUZXN0LVBhdGggLUxp
-        dGVyYWxQYXRoICRTdG9wRmxhZykgeyBicmVhayB9CiAgICAgICAgICAgICAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgMTUwMAogICAg
-        ICAgICAgICAgICAgICAgICAgICBpZiAoLW5vdCAoRXZhbC1KUyAkSnNDYXB0Y2hhKSkgeyBicmVhayB9CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAg
-        ICAgICAgICAgfQogICAgICAgICAgICAgICAgaWYgKEV2YWwtSlMgJEpzQ2FwdGNoYSkgewogICAgICAgICAgICAgICAgICAgIFNuYXAtU2NyZWVuCiAgICAg
-        ICAgICAgICAgICAgICAgU2F2ZS1SZXMgJGMuaWR4ICRjLmNvZGUgJ21hbnVhbF9uZWVkZWQnICdTdHJvbmEgemFibG9rb3dhbmEgcHJ6ZXogQ0FQVENIQSAv
-        IENsb3VkZmxhcmUg4oCUIHp3ZXJ5ZmlrdWogcsSZY3puaWUuJyAnJyAkc3RlcHMuVG9BcnJheSgpCiAgICAgICAgICAgICAgICAgICAgY29udGludWUKICAg
-        ICAgICAgICAgICAgIH0KICAgICAgICAgICAgfQoKICAgICAgICAgICAgJGt3ID0gaWYgKCRjLmtleXdvcmQpIHsgJGMua2V5d29yZCB9IGVsc2UgeyAkYy5j
-        YXRlZ29yeSB9CiAgICAgICAgICAgIGlmICgka3cpIHsKICAgICAgICAgICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMuaWR4ICRUb3RhbENvdW50ICgnWycg
-        KyAkYy5pZHggKyAnLycgKyAkVG90YWxDb3VudCArICddIFd5c3p1a2l3YW5pZSB3IHNrbGVwaWU6ICcgKyAka3cpCiAgICAgICAgICAgICAgICAkZm9jdXNl
-        ZFNlYXJjaCA9IFtib29sXShFdmFsLUpTICRKc1NlYXJjaEZvY3VzKQogICAgICAgICAgICAgICAgaWYgKCRmb2N1c2VkU2VhcmNoKSB7CiAgICAgICAgICAg
-        ICAgICAgICAgU2VuZC1DRFAgJ0lucHV0LmRpc3BhdGNoS2V5RXZlbnQnIEB7IHR5cGUgPSAna2V5RG93bic7IGtleSA9ICdCYWNrc3BhY2UnOyBjb2RlID0g
-        J0JhY2tzcGFjZSc7IHdpbmRvd3NWaXJ0dWFsS2V5Q29kZSA9IDggfSB8IE91dC1OdWxsCiAgICAgICAgICAgICAgICAgICAgU2VuZC1DRFAgJ0lucHV0LmRp
-        c3BhdGNoS2V5RXZlbnQnIEB7IHR5cGUgPSAna2V5VXAnOyBrZXkgPSAnQmFja3NwYWNlJzsgY29kZSA9ICdCYWNrc3BhY2UnOyB3aW5kb3dzVmlydHVhbEtl
-        eUNvZGUgPSA4IH0gfCBPdXQtTnVsbAogICAgICAgICAgICAgICAgICAgIFNlbmQtQ0RQICdJbnB1dC5pbnNlcnRUZXh0JyBAeyB0ZXh0ID0gJGt3IH0gfCBP
-        dXQtTnVsbAogICAgICAgICAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgMjUwCiAgICAgICAgICAgICAgICAgICAgJHN1Yk9rID0gW2Jv
-        b2xdKEV2YWwtSlMgJEpzU2VhcmNoU3VibWl0KQogICAgICAgICAgICAgICAgICAgIGlmICgtbm90ICRzdWJPaykgewogICAgICAgICAgICAgICAgICAgICAg
-        ICBTZW5kLUNEUCAnSW5wdXQuZGlzcGF0Y2hLZXlFdmVudCcgQHsgdHlwZSA9ICdrZXlEb3duJzsga2V5ID0gJ0VudGVyJzsgY29kZSA9ICdFbnRlcic7IHdp
-        bmRvd3NWaXJ0dWFsS2V5Q29kZSA9IDEzOyB0ZXh0ID0gW3N0cmluZ11bY2hhcl0xMyB9IHwgT3V0LU51bGwKICAgICAgICAgICAgICAgICAgICAgICAgU2Vu
-        ZC1DRFAgJ0lucHV0LmRpc3BhdGNoS2V5RXZlbnQnIEB7IHR5cGUgPSAna2V5VXAnOyBrZXkgPSAnRW50ZXInOyBjb2RlID0gJ0VudGVyJzsgd2luZG93c1Zp
-        cnR1YWxLZXlDb2RlID0gMTMgfSB8IE91dC1OdWxsCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICRzdGVwcy5BZGQoJ1d5c3p1
-        a2FubyB3IHNrbGVwaWU6ICcgKyAka3cpCiAgICAgICAgICAgICAgICAgICAgV2FpdC1QYWdlUmVhZHkgNjUwMAogICAgICAgICAgICAgICAgICAgIGlmIChF
-        dmFsLUpTICRKc0Nvb2tpZXMpIHsgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA0MDAgfQogICAgICAgICAgICAgICAgICAgIFNuYXAtU2NyZWVuCiAgICAg
-        ICAgICAgICAgICB9CiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMuaWR4ICRUb3RhbENvdW50ICgnWycgKyAkYy5pZHgg
-        KyAnLycgKyAkVG90YWxDb3VudCArICddIERvZGF3YW5pZSBwcm9kdWt0dSBkbyBrb3N6eWthLi4uJykKICAgICAgICAgICAgJGFkZGVkID0gRXZhbC1KUyAk
-        SnNBZGRDYXJ0CiAgICAgICAgICAgIGlmICgtbm90ICRhZGRlZCkgewogICAgICAgICAgICAgICAgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyAzNTAKICAg
-        ICAgICAgICAgICAgICRhZGRlZCA9IEV2YWwtSlMgJEpzQWRkQ2FydAogICAgICAgICAgICB9CiAgICAgICAgICAgIGlmICgtbm90ICRhZGRlZCkgewogICAg
-        ICAgICAgICAgICAgJHByb2RVcmwgPSBFdmFsLUpTICRKc0ZpbmRQcm9kCiAgICAgICAgICAgICAgICBpZiAoJHByb2RVcmwpIHsKICAgICAgICAgICAgICAg
-        ICAgICBTZW5kLUNEUCAnUGFnZS5uYXZpZ2F0ZScgQHsgdXJsID0gJHByb2RVcmwgfSB8IE91dC1OdWxsCiAgICAgICAgICAgICAgICAgICAgV2FpdC1QYWdl
-    )"
-    b64 .= "
-    (LTrim Join
-        UmVhZHkgNjUwMAogICAgICAgICAgICAgICAgICAgIGlmIChFdmFsLUpTICRKc0Nvb2tpZXMpIHsgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA1MDAgfQog
-        ICAgICAgICAgICAgICAgICAgICRzdGVwcy5BZGQoJ090d2FydG8gc3Ryb27EmSBwcm9kdWt0dScpCiAgICAgICAgICAgICAgICAgICAgJGFkZGVkID0gRXZh
-        bC1KUyAkSnNBZGRDYXJ0CiAgICAgICAgICAgICAgICAgICAgaWYgKC1ub3QgJGFkZGVkKSB7IFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgNTAwOyAkYWRk
-        ZWQgPSBFdmFsLUpTICRKc0FkZENhcnQgfQogICAgICAgICAgICAgICAgICAgIFNuYXAtU2NyZWVuCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0K
-        ICAgICAgICAgICAgaWYgKCRhZGRlZCkgeyAkc3RlcHMuQWRkKCdEb2Rhbm8gcHJvZHVrdCBkbyBrb3N6eWthJyk7IFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29u
-        ZHMgMTYwMCB9CgogICAgICAgICAgICBTZXQtU3RlcCAkYy5jb2RlICRjLmlkeCAkVG90YWxDb3VudCAoJ1snICsgJGMuaWR4ICsgJy8nICsgJFRvdGFsQ291
-        bnQgKyAnXSBQcnplasWbY2llIGRvIGtvc3p5a2EuLi4nKQogICAgICAgICAgICBpZiAoRXZhbC1KUyAkSnNHb0NhcnQpIHsKICAgICAgICAgICAgICAgIFdh
-        aXQtUGFnZVJlYWR5IDYwMDAKICAgICAgICAgICAgICAgICRzdGVwcy5BZGQoJ1ByemVqxZtjaWUgZG8ga29zenlrYScpCiAgICAgICAgICAgIH0gZWxzZSB7
-        CiAgICAgICAgICAgICAgICAkYmFzZSA9ICRKb2JzLnN0b3JlX3VybC5UcmltRW5kKCcvJykKICAgICAgICAgICAgICAgICRjYXJ0UGF0aHMgPSBpZiAoJGJh
-        c2UgLW1hdGNoICcoP2kpXC5wbCgkfC8pJykgeyBAKCcva29zenlrJywgJy9jYXJ0JywgJy9jaGVja291dC9jYXJ0JywgJy9jaGVja291dCcsICcvemFtb3dp
-        ZW5pZScpIH0gZWxzZSB7IEAoJy9jYXJ0JywgJy9iYWcnLCAnL2NoZWNrb3V0L2NhcnQnLCAnL2NoZWNrb3V0JywgJy9iYXNrZXQnKSB9CiAgICAgICAgICAg
-        ICAgICAkb3BlbmVkQ2FydCA9ICRmYWxzZQogICAgICAgICAgICAgICAgZm9yZWFjaCAoJGNwIGluICRjYXJ0UGF0aHMpIHsKICAgICAgICAgICAgICAgICAg
-        ICBTZW5kLUNEUCAnUGFnZS5uYXZpZ2F0ZScgQHsgdXJsID0gKCRiYXNlICsgJGNwKSB9IHwgT3V0LU51bGwKICAgICAgICAgICAgICAgICAgICBXYWl0LVBh
-        Z2VSZWFkeSA1NTAwCiAgICAgICAgICAgICAgICAgICAgJGN1clVybCA9IFtzdHJpbmddKEV2YWwtSlMgJ2xvY2F0aW9uLmhyZWYnKQogICAgICAgICAgICAg
-        ICAgICAgICRjdXJUeHRDaGsgPSBbc3RyaW5nXShFdmFsLUpTICdkb2N1bWVudC5ib2R5P2RvY3VtZW50LmJvZHkuaW5uZXJUZXh0LnNsaWNlKDAsMTUwMCk6
-        IiInKQogICAgICAgICAgICAgICAgICAgIGlmICgkY3VyVHh0Q2hrLlRyaW0oKS5MZW5ndGggLWd0IDEyMCAtYW5kICgkY3VyVXJsIC1ub3RtYXRjaCAnKD9p
-        KSg0MDR8bm90LWZvdW5kfGVycm9yKScpIC1hbmQgKCRjdXJUeHRDaGsgLW5vdG1hdGNoICcoP2kpKHRhIHN0cm9uYSBqdcW8IG5pZSBpc3RuaWVqZXxuaWUg
-        em5hbGV6aW9ubyBzdHJvbnl8cGFnZSBub3QgZm91bmR8YsWCxIVkIDQwNCknKSkgewogICAgICAgICAgICAgICAgICAgICAgICAkc3RlcHMuQWRkKCdPdHdh
-        cnRvIGtvc3p5ayAoJyArICRjcCArICcpJykKICAgICAgICAgICAgICAgICAgICAgICAgJG9wZW5lZENhcnQgPSAkdHJ1ZQogICAgICAgICAgICAgICAgICAg
-        ICAgICBicmVhawogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIGlmICgtbm90ICRvcGVuZWRDYXJ0KSB7
-        ICRzdGVwcy5BZGQoJ1Byw7NiYSBvdHdhcmNpYSBrb3N6eWthJykgfQogICAgICAgICAgICB9CiAgICAgICAgICAgIGlmIChFdmFsLUpTICRKc0Nvb2tpZXMp
-        IHsgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA2MDAgfQogICAgICAgICAgICBmb3IgKCRzcCA9IDA7ICRzcCAtbHQgMTA7ICRzcCsrKSB7CiAgICAgICAg
-        ICAgICAgICAkc3BSZWFkeSA9IFtib29sXShFdmFsLUpTICdCb29sZWFuKGRvY3VtZW50LmJvZHkgJiYgZG9jdW1lbnQuYm9keS5pbm5lclRleHQudHJpbSgp
-        Lmxlbmd0aCA+IDI2MCAmJiBkb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCJidXR0b24sYSxpbnB1dCIpLmxlbmd0aCA+IDggJiYgIS9eKD86xYJhZG93YW5p
-        ZXxsb2FkaW5nKS9pLnRlc3QoZG9jdW1lbnQuYm9keS5pbm5lclRleHQudHJpbSgpKSknKQogICAgICAgICAgICAgICAgaWYgKCRzcFJlYWR5KSB7IGJyZWFr
-        IH0KICAgICAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgNTAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgaWYgKEV2YWwtSlMgJEpz
-        Q29va2llcykgeyBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDQwMCB9CiAgICAgICAgICAgIFNuYXAtU2NyZWVuCiAgICAgICAgICAgIGlmIChFdmFsLUpT
-        ICRKc0NhcHRjaGEpIHsKICAgICAgICAgICAgICAgIFNhdmUtUmVzICRjLmlkeCAkYy5jb2RlICdtYW51YWxfbmVlZGVkJyAnS29zenlrIHphYmxva293YW55
-        IHByemV6IENBUFRDSEEgLyBDbG91ZGZsYXJlIOKAlCB6d2VyeWZpa3VqIHLEmWN6bmllLicgJycgJHN0ZXBzLlRvQXJyYXkoKQogICAgICAgICAgICAgICAg
-        Y29udGludWUKICAgICAgICAgICAgfQogICAgICAgICAgICBpZiAoRXZhbC1KUyAkSnNJc0NhcnRFbXB0eSkgewogICAgICAgICAgICAgICAgJEVtcHR5U3Ry
-        aWtlcysrCiAgICAgICAgICAgICAgICBTYXZlLVJlcyAkYy5pZHggJGMuY29kZSAnbWFudWFsX25lZWRlZCcgJ0tvc3p5ayBza2xlcHUgcG96b3N0YcWCIHB1
-        c3R5IChuaWUgdWRhxYJvIHNpxJkgYXV0b21hdHljem5pZSBkb2RhxIcgcHJvZHVrdHUg4oCUIG5wLiB3eW1hZ2FueSB3eWLDs3Igd2FyaWFudHUpLicgJycg
-        JHN0ZXBzLlRvQXJyYXkoKQogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgfQogICAgICAgICAgICAkUHJvZEtleSA9ICRteVByb2RLZXkK
-        ICAgICAgICAgICAgJENhcnRSZWFkeSA9ICR0cnVlCiAgICAgICAgICAgICRDYXJ0QmFzZVVybCA9IFtzdHJpbmddKEV2YWwtSlMgJ2xvY2F0aW9uLmhyZWYn
-        KQogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgIGlmIChFdmFsLUpTICRKc0Nvb2tpZXMpIHsgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyA0MDAgfQog
-        ICAgICAgIH0KCiAgICAgICAgaWYgKCRjLm1pbl9pdGVtcyAtZ3QgMSkgewogICAgICAgICAgICBmb3IgKCRxSWR4ID0gMTsgJHFJZHggLWx0ICRjLm1pbl9p
-        dGVtczsgJHFJZHgrKykgewogICAgICAgICAgICAgICAgaWYgKEV2YWwtSlMgJEpzSW5jUXR5KSB7IFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgOTAwIH0K
-        ICAgICAgICAgICAgfQogICAgICAgICAgICAkc3RlcHMuQWRkKCdad2nEmWtzem9ubyBsaWN6YsSZIHN6dHVrIGRvIG1pbi4gJyArICRjLm1pbl9pdGVtcykK
-        ICAgICAgICB9CiAgICAgICAgaWYgKCRjLm1pbl9zcGVuZCAtZ3QgMCkgewogICAgICAgICAgICAkYnQgPSBbc3RyaW5nXShFdmFsLUpTICdkb2N1bWVudC5i
-        b2R5P2RvY3VtZW50LmJvZHkuaW5uZXJUZXh0OiIiJykKICAgICAgICAgICAgJHB0ID0gUGFyc2UtVG90YWwgJGJ0CiAgICAgICAgICAgIGlmICgkcHQgLWFu
-        ZCAkcHQudmFsIC1sdCAkYy5taW5fc3BlbmQpIHsKICAgICAgICAgICAgICAgIGZvciAoJGsgPSAwOyAkayAtbHQgNTsgJGsrKykgewogICAgICAgICAgICAg
-        ICAgICAgIGlmICgtbm90IChFdmFsLUpTICRKc0luY1F0eSkpIHsgYnJlYWsgfQogICAgICAgICAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29u
-        ZHMgMTAwMAogICAgICAgICAgICAgICAgICAgICRudCA9IFBhcnNlLVRvdGFsIChbc3RyaW5nXShFdmFsLUpTICdkb2N1bWVudC5ib2R5P2RvY3VtZW50LmJv
-        ZHkuaW5uZXJUZXh0OiIiJykpCiAgICAgICAgICAgICAgICAgICAgaWYgKCRudCAtYW5kICRudC52YWwgLWdlICRjLm1pbl9zcGVuZCkgewogICAgICAgICAg
-        ICAgICAgICAgICAgICAkc3RlcHMuQWRkKCdPc2nEhWduacSZdG8gbWluLiBrd290xJkgKCcgKyAkbnQudmFsICsgJyAnICsgJG50LmN1ciArICcpJykKICAg
-        ICAgICAgICAgICAgICAgICAgICAgYnJlYWsKICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICB9
-        CgogICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMuaWR4ICRUb3RhbENvdW50ICgnWycgKyAkYy5pZHggKyAnLycgKyAkVG90YWxDb3VudCArICddIFRlc3Rv
-        d2FuaWUga29kdSAnICsgJGMuY29kZSArICcgdyBrb3N6eWt1Li4uJykKICAgICAgICAkZXhwU3RhdGUgPSBbc3RyaW5nXShFdmFsLUpTICRKc0V4cGFuZENv
-        dXBvbikKICAgICAgICBpZiAoJGV4cFN0YXRlIC1lcSAnTk9fVE9HR0xFJykgewogICAgICAgICAgICBmb3IgKCRudyA9IDA7ICRudyAtbHQgNjsgJG53Kysp
-        IHsKICAgICAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgNTAwCiAgICAgICAgICAgICAgICAkZXhwU3RhdGUgPSBbc3RyaW5nXShFdmFs
-        LUpTICRKc0V4cGFuZENvdXBvbikKICAgICAgICAgICAgICAgIGlmICgkZXhwU3RhdGUgLW5lICdOT19UT0dHTEUnKSB7IGJyZWFrIH0KICAgICAgICAgICAg
-        fQogICAgICAgIH0KICAgICAgICBpZiAoJGV4cFN0YXRlIC1lcSAnRVhQQU5ERUQnKSB7CiAgICAgICAgICAgIGZvciAoJGV3ID0gMDsgJGV3IC1sdCA2OyAk
-        ZXcrKykgewogICAgICAgICAgICAgICAgU3RhcnQtU2xlZXAgLU1pbGxpc2Vjb25kcyAyNTAKICAgICAgICAgICAgICAgIGlmIChbc3RyaW5nXShFdmFsLUpT
-        ICRKc1ByZXBDb3Vwb25JbnB1dCkgLW5lICdOT19JTlBVVCcpIHsgYnJlYWsgfQogICAgICAgICAgICAgICAgaWYgKCRldyAtZXEgMikgeyBFdmFsLUpTICRK
-        c0V4cGFuZENvdXBvbiB8IE91dC1OdWxsIH0KICAgICAgICAgICAgfQogICAgICAgIH0KCiAgICAgICAgJGJlZm9yZVR4dCA9IFtzdHJpbmddKEV2YWwtSlMg
-        J2RvY3VtZW50LmJvZHk/ZG9jdW1lbnQuYm9keS5pbm5lclRleHQ6IiInKQogICAgICAgICRiZWZvcmVUb3QgPSBQYXJzZS1Ub3RhbCAkYmVmb3JlVHh0CiAg
-        ICAgICAgJGJlZm9yZUFsZXJ0cyA9IFtzdHJpbmddKEV2YWwtSlMgJEpzQWxlcnRzKQoKICAgICAgICAkY29kZUpzID0gJGMuY29kZS5SZXBsYWNlKCdcJywn
-        XFwnKS5SZXBsYWNlKCciJywnXCInKS5SZXBsYWNlKCJgciIsJycpLlJlcGxhY2UoImBuIiwnJykuUmVwbGFjZShbc3RyaW5nXVtjaGFyXTB4MjAyOCwnJyku
-        UmVwbGFjZShbc3RyaW5nXVtjaGFyXTB4MjAyOSwnJykKICAgICAgICAkcHJlcFN0YXRlID0gW3N0cmluZ10oRXZhbC1KUyAkSnNQcmVwQ291cG9uSW5wdXQp
-        CiAgICAgICAgJGFwcFN0YXRlID0gJ05PX0lOUFVUJwogICAgICAgIGlmICgkcHJlcFN0YXRlIC1saWtlICdSRUFEWToqJykgewogICAgICAgICAgICBTZW5k
-        LUNEUCAnSW5wdXQuZGlzcGF0Y2hLZXlFdmVudCcgQHsgdHlwZSA9ICdrZXlEb3duJzsga2V5ID0gJ2EnOyBjb2RlID0gJ0tleUEnOyBtb2RpZmllcnMgPSAy
-        OyB3aW5kb3dzVmlydHVhbEtleUNvZGUgPSA2NSB9IHwgT3V0LU51bGwKICAgICAgICAgICAgU2VuZC1DRFAgJ0lucHV0LmRpc3BhdGNoS2V5RXZlbnQnIEB7
-        IHR5cGUgPSAna2V5VXAnOyBrZXkgPSAnYSc7IGNvZGUgPSAnS2V5QSc7IG1vZGlmaWVycyA9IDI7IHdpbmRvd3NWaXJ0dWFsS2V5Q29kZSA9IDY1IH0gfCBP
-        dXQtTnVsbAogICAgICAgICAgICBTZW5kLUNEUCAnSW5wdXQuZGlzcGF0Y2hLZXlFdmVudCcgQHsgdHlwZSA9ICdrZXlEb3duJzsga2V5ID0gJ0JhY2tzcGFj
-        ZSc7IGNvZGUgPSAnQmFja3NwYWNlJzsgd2luZG93c1ZpcnR1YWxLZXlDb2RlID0gOCB9IHwgT3V0LU51bGwKICAgICAgICAgICAgU2VuZC1DRFAgJ0lucHV0
-        LmRpc3BhdGNoS2V5RXZlbnQnIEB7IHR5cGUgPSAna2V5VXAnOyBrZXkgPSAnQmFja3NwYWNlJzsgY29kZSA9ICdCYWNrc3BhY2UnOyB3aW5kb3dzVmlydHVh
-        bEtleUNvZGUgPSA4IH0gfCBPdXQtTnVsbAogICAgICAgICAgICBTZW5kLUNEUCAnSW5wdXQuaW5zZXJ0VGV4dCcgQHsgdGV4dCA9ICRjLmNvZGUgfSB8IE91
-        dC1OdWxsCiAgICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgMTUwCiAgICAgICAgICAgIEV2YWwtSlMgJyhmdW5jdGlvbigpe3ZhciBhPWRv
-        Y3VtZW50LmFjdGl2ZUVsZW1lbnQ7aWYoYSYmYS50YWdOYW1lPT09IklOUFVUIil7YS5kaXNwYXRjaEV2ZW50KG5ldyBFdmVudCgiaW5wdXQiLHtidWJibGVz
-        OnRydWV9KSk7YS5kaXNwYXRjaEV2ZW50KG5ldyBFdmVudCgiY2hhbmdlIix7YnViYmxlczp0cnVlfSkpO2EuZGlzcGF0Y2hFdmVudChuZXcgS2V5Ym9hcmRF
-        dmVudCgia2V5dXAiLHtrZXk6ImEiLGJ1YmJsZXM6dHJ1ZX0pKTt9fSkoKScgfCBPdXQtTnVsbAogICAgICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNv
-        bmRzIDIwMAogICAgICAgICAgICAkdHlwZWRWYWwgPSBbc3RyaW5nXShFdmFsLUpTICRKc1ZlcmlmeUNvdXBvblZhbCkKICAgICAgICAgICAgaWYgKCR0eXBl
-        ZFZhbCAtbmUgJGMuY29kZSkgewogICAgICAgICAgICAgICAgJGFwcFN0YXRlID0gW3N0cmluZ10oRXZhbC1KUyAoJEpzQXBwbHlUcGwuUmVwbGFjZSgnX19D
-        T0RFX18nLCAkY29kZUpzKSkpCiAgICAgICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgICAgICAkY2xpY2tlZE5hdGl2ZSA9IEV2YWwtSlMgJEpzQ2xpY2tB
-        cHBseU9ubHkKICAgICAgICAgICAgICAgIGlmICgtbm90ICRjbGlja2VkTmF0aXZlKSB7CiAgICAgICAgICAgICAgICAgICAgU2VuZC1DRFAgJ0lucHV0LmRp
-        c3BhdGNoS2V5RXZlbnQnIEB7IHR5cGUgPSAna2V5RG93bic7IGtleSA9ICdFbnRlcic7IGNvZGUgPSAnRW50ZXInOyB3aW5kb3dzVmlydHVhbEtleUNvZGUg
-        PSAxMzsgdGV4dCA9IFtzdHJpbmddW2NoYXJdMTMgfSB8IE91dC1OdWxsCiAgICAgICAgICAgICAgICAgICAgU2VuZC1DRFAgJ0lucHV0LmRpc3BhdGNoS2V5
-        RXZlbnQnIEB7IHR5cGUgPSAna2V5VXAnOyBrZXkgPSAnRW50ZXInOyBjb2RlID0gJ0VudGVyJzsgd2luZG93c1ZpcnR1YWxLZXlDb2RlID0gMTMgfSB8IE91
-        dC1OdWxsCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAkYXBwU3RhdGUgPSAnQVBQTElFRCcKICAgICAgICAgICAgfQogICAgICAgIH0KCiAg
-        ICAgICAgIyBBSSBET00gRkFMTEJBQ0s6IGdkeSBzdGFuZGFyZG93ZSBzZWxla3RvcnkgbmllIHpuYWxhesWCeSBwb2xhIGtvZHUgdyBrb3N6eWt1CiAgICAg
-        ICAgaWYgKCRhcHBTdGF0ZSAtbmUgJ0FQUExJRUQnIC1hbmQgJEpvYnMuYWkgLWFuZCAkSm9icy5haS5lbmFibGVkIC1hbmQgLW5vdCAoVGVzdC1QYXRoIC1M
-        aXRlcmFsUGF0aCAkU3RvcEZsYWcpKSB7CiAgICAgICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMuaWR4ICRUb3RhbENvdW50ICgnWycgKyAkYy5pZHggKyAn
-        LycgKyAkVG90YWxDb3VudCArICddIEFJIGFuYWxpenVqZSBzdHJ1a3R1csSZIGtvc3p5a2EuLi4nKQogICAgICAgICAgICAkZG9tRHVtcCA9IFtzdHJpbmdd
-        KEV2YWwtSlMgJEpzRHVtcEludGVyYWN0aXZlKQogICAgICAgICAgICBpZiAoJGRvbUR1bXAgLWFuZCAkZG9tRHVtcC5MZW5ndGggLWd0IDEwKSB7CiAgICAg
-        ICAgICAgICAgICAkYWlTeXMgPSAnSmVzdGXFmyBhc3lzdGVudGVtIERPTSBkbGEga29zenlrYSBza2xlcHUuIFogcG9kYW5laiBsaXN0eSBlbGVtZW50w7N3
-        IHd5YmllcnogaW5kZWtzeSAocG9sZSBpKSB3ecWCxIVjem5pZSBkbGEgcG9sYSBrb2R1IHJhYmF0b3dlZ28uIE5JR0RZIG5pZSB3eWJpZXJhaiBwcnp5Y2lz
-        a8OzdyBwxYJhdG5vxZtjaSwgemFtw7N3aWVuaWEsIGxvZ293YW5pYSwgd3lzenVraXdhcmtpIGFuaSBrb2R1IHBvY3p0b3dlZ28uIFp3csOzxIcgd3nFgsSF
-        Y3puaWUgSlNPTjogeyJ0b2dnbGVfaWR4IjotMSwiaW5wdXRfaWR4IjotMSwiYXBwbHlfaWR4IjotMX0uJwogICAgICAgICAgICAgICAgJGFpVWkgPSBJbnZv
-        a2UtQWlKc29uICRhaVN5cyAoJ0VsZW1lbnR5IERPTSBrb3N6eWthOiAnICsgJGRvbUR1bXApCiAgICAgICAgICAgICAgICBpZiAoJGFpVWkpIHsKICAgICAg
-        ICAgICAgICAgICAgICAkdElkeCA9IGlmICgkbnVsbCAtbmUgJGFpVWkudG9nZ2xlX2lkeCkgeyBbaW50XSRhaVVpLnRvZ2dsZV9pZHggfSBlbHNlIHsgLTEg
-        fQogICAgICAgICAgICAgICAgICAgICRpSWR4ID0gaWYgKCRudWxsIC1uZSAkYWlVaS5pbnB1dF9pZHgpIHsgW2ludF0kYWlVaS5pbnB1dF9pZHggfSBlbHNl
-        IHsgLTEgfQogICAgICAgICAgICAgICAgICAgICRhSWR4ID0gaWYgKCRudWxsIC1uZSAkYWlVaS5hcHBseV9pZHgpIHsgW2ludF0kYWlVaS5hcHBseV9pZHgg
-        fSBlbHNlIHsgLTEgfQogICAgICAgICAgICAgICAgICAgIGlmICgkdElkeCAtZ2UgMCAtYW5kICRpSWR4IC1sdCAwKSB7CiAgICAgICAgICAgICAgICAgICAg
-        ICAgIGlmIChFdmFsLUpTICgkSnNBaUNsaWNrSWR4VHBsLlJlcGxhY2UoJ19fSURYX18nLCBbc3RyaW5nXSR0SWR4KSkpIHsKICAgICAgICAgICAgICAgICAg
-        ICAgICAgICAgIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgNjUwCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAkc3RlcHMuQWRkKCdBSSByb3p3aW7E
-        mcWCbyBzZWtjasSZIGtvZHUgcmFiYXRvd2VnbycpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAkYXBwU3RhdGUgPSBbc3RyaW5nXShFdmFsLUpTICgk
-        SnNBcHBseVRwbC5SZXBsYWNlKCdfX0NPREVfXycsICRjb2RlSnMpKSkKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIH0K
-        ICAgICAgICAgICAgICAgICAgICBpZiAoJGFwcFN0YXRlIC1uZSAnQVBQTElFRCcgLWFuZCAkaUlkeCAtZ2UgMCkgewogICAgICAgICAgICAgICAgICAgICAg
-        ICAkZmlsbFJlcyA9IFtzdHJpbmddKEV2YWwtSlMgKCRKc0FpRmlsbElkeFRwbC5SZXBsYWNlKCdfX0lEWF9fJywgW3N0cmluZ10kaUlkeCkuUmVwbGFjZSgn
-        X19DT0RFX18nLCAkY29kZUpzKSkpCiAgICAgICAgICAgICAgICAgICAgICAgIGlmICgkZmlsbFJlcyAtZXEgJ05FRURfTkFUSVZFX1RZUEUnKSB7CiAgICAg
-    )"
-    b64 .= "
-    (LTrim Join
-        ICAgICAgICAgICAgICAgICAgICAgICBTZW5kLUNEUCAnSW5wdXQuaW5zZXJ0VGV4dCcgQHsgdGV4dCA9ICRjLmNvZGUgfSB8IE91dC1OdWxsCiAgICAgICAg
-        ICAgICAgICAgICAgICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDI1MAogICAgICAgICAgICAgICAgICAgICAgICAgICAgJGZpbGxSZXMgPSAn
-        RklMTEVEJwogICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgICAgIGlmICgkZmlsbFJlcyAtZXEgJ0ZJTExFRCcpIHsKICAg
-        ICAgICAgICAgICAgICAgICAgICAgICAgICRkaWRBaUFwcGx5ID0gJGZhbHNlCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBpZiAoJGFJZHggLWdlIDAp
-        IHsgJGRpZEFpQXBwbHkgPSBbYm9vbF0oRXZhbC1KUyAoJEpzQWlDbGlja0lkeFRwbC5SZXBsYWNlKCdfX0lEWF9fJywgW3N0cmluZ10kYUlkeCkpKSB9CiAg
-        ICAgICAgICAgICAgICAgICAgICAgICAgICBpZiAoLW5vdCAkZGlkQWlBcHBseSkgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFNlbmQtQ0RQ
-        ICdJbnB1dC5kaXNwYXRjaEtleUV2ZW50JyBAeyB0eXBlID0gJ2tleURvd24nOyBrZXkgPSAnRW50ZXInOyBjb2RlID0gJ0VudGVyJzsgd2luZG93c1ZpcnR1
-        YWxLZXlDb2RlID0gMTM7IHRleHQgPSBbc3RyaW5nXVtjaGFyXTEzIH0gfCBPdXQtTnVsbAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFNlbmQt
-        Q0RQICdJbnB1dC5kaXNwYXRjaEtleUV2ZW50JyBAeyB0eXBlID0gJ2tleVVwJzsga2V5ID0gJ0VudGVyJzsgY29kZSA9ICdFbnRlcic7IHdpbmRvd3NWaXJ0
-        dWFsS2V5Q29kZSA9IDEzIH0gfCBPdXQtTnVsbAogICAgICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAgICAgJHN0
-        ZXBzLkFkZCgnQUkgemxva2FsaXpvd2HFgm8gcG9sZSBrb2R1IGkgemFzdG9zb3dhxYJvICcgKyAkYy5jb2RlKQogICAgICAgICAgICAgICAgICAgICAgICAg
-        ICAgJGFwcFN0YXRlID0gJ0FQUExJRUQnCiAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICB9
-        CiAgICAgICAgICAgIH0KICAgICAgICB9CgogICAgICAgIGlmICgkYXBwU3RhdGUgLW5lICdBUFBMSUVEJykgewogICAgICAgICAgICBTbmFwLVNjcmVlbgog
-        ICAgICAgICAgICBTYXZlLVJlcyAkYy5pZHggJGMuY29kZSAnbWFudWFsX25lZWRlZCcgJ05pZSB6bmFsZXppb25vIHBvbGEgbmEga29kIHJhYmF0b3d5IHcg
-        a29zenlrdSAoc2tsZXAgbW/FvGUgd3ltYWdhxIcgbG9nb3dhbmlhIGx1YiBwcnplasWbY2lhIGRvIGthc3kpLicgJycgJHN0ZXBzLlRvQXJyYXkoKQogICAg
-        ICAgICAgICBjb250aW51ZQogICAgICAgIH0KICAgICAgICAkc3RlcHMuQWRkKCdXcGlzYW5vIGtvZCAnICsgJGMuY29kZSArICcgdyBrb3N6eWt1JykKCiAg
-        ICAgICAgJGFmdGVyVHh0ID0gJycKICAgICAgICAkYWZ0ZXJUb3QgPSAkbnVsbAogICAgICAgICRjYXB0dXJlZEFsZXJ0cyA9ICcnCiAgICAgICAgZm9yICgk
-        cG9sbCA9IDA7ICRwb2xsIC1sdCAxNjsgJHBvbGwrKykgewogICAgICAgICAgICBTdGFydC1TbGVlcCAtTWlsbGlzZWNvbmRzIDUwMAogICAgICAgICAgICAk
-        Y3VyQWxlcnRzID0gW3N0cmluZ10oRXZhbC1KUyAkSnNBbGVydHMpCiAgICAgICAgICAgIGlmICgkY3VyQWxlcnRzIC1hbmQgJGN1ckFsZXJ0cyAtbmUgJGJl
-        Zm9yZUFsZXJ0cykgeyAkY2FwdHVyZWRBbGVydHMgPSAkY3VyQWxlcnRzIH0KICAgICAgICAgICAgJGN1clR4dCA9IFtzdHJpbmddKEV2YWwtSlMgJ2RvY3Vt
-        ZW50LmJvZHk/ZG9jdW1lbnQuYm9keS5pbm5lclRleHQ6IiInKQogICAgICAgICAgICAkY3VyVG90ID0gUGFyc2UtVG90YWwgJGN1clR4dAogICAgICAgICAg
-        ICAkYWZ0ZXJUeHQgPSAkY3VyVHh0CiAgICAgICAgICAgICRhZnRlclRvdCA9ICRjdXJUb3QKICAgICAgICAgICAgaWYgKCRiZWZvcmVUb3QgLWFuZCAkY3Vy
-        VG90IC1hbmQgKCRiZWZvcmVUb3QuY3VySXNvIC1lcSAkY3VyVG90LmN1cklzbykgLWFuZCAkY3VyVG90LnZhbCAtbHQgKCRiZWZvcmVUb3QudmFsIC0gMC4w
-        MSkpIHsgYnJlYWsgfQogICAgICAgICAgICBpZiAoJHBvbGwgLWdlIDMgLWFuZCAkY2FwdHVyZWRBbGVydHMgLWFuZCAoJGNhcHR1cmVkQWxlcnRzIC1ub3Rt
-        YXRjaCAnKD9pKSjFgmFkb3dhbnxwcnplbGljemFufHNwcmF3ZHphbnxsb2FkaW5nfGFwcGx5aW5nfHBsZWFzZVxzK3dhaXQpJykpIHsgYnJlYWsgfQogICAg
-        ICAgIH0KICAgICAgICBTbmFwLVNjcmVlbgoKICAgICAgICAkYlNldCA9IEB7fQogICAgICAgIGZvcmVhY2ggKCRsbiBpbiAoJGJlZm9yZVR4dCAtc3BsaXQg
-        J1xyP1xuJykpIHsgJHMgPSAkbG4uVHJpbSgpOyBpZiAoJHMpIHsgJGJTZXRbJHNdID0gJHRydWUgfSB9CiAgICAgICAgJG5ld0xpbmVzID0gQCgpCiAgICAg
-        ICAgZm9yZWFjaCAoJGxuIGluICgkYWZ0ZXJUeHQgLXNwbGl0ICdccj9cbicpKSB7ICRzID0gJGxuLlRyaW0oKTsgaWYgKCRzIC1hbmQgLW5vdCAkYlNldC5D
-        b250YWluc0tleSgkcykpIHsgJG5ld0xpbmVzICs9ICRzIH0gfQogICAgICAgICRkaWZmID0gKCgkbmV3TGluZXMgfCBTZWxlY3QtT2JqZWN0IC1GaXJzdCAx
-        OCkgLWpvaW4gJyB8ICcpCiAgICAgICAgaWYgKCRjYXB0dXJlZEFsZXJ0cykgeyAkZGlmZiA9ICgkY2FwdHVyZWRBbGVydHMgKyAnIHwgJyArICRkaWZmKS5U
-        cmltKCcgfCcpIH0KCiAgICAgICAgJHN0ID0gJ2ludmFsaWQnCiAgICAgICAgJG1zZyA9ICdLb2QgbmllIG9ibmnFvHnFgiBrd290eSBrb3N6eWthIGFuaSBu
-        aWUgd3nFm3dpZXRsacWCIHBvdHdpZXJkemVuaWEgcmFiYXR1LicKICAgICAgICAkc2F2ID0gJycKICAgICAgICBpZiAoJGJlZm9yZVRvdCAtYW5kICRhZnRl
-        clRvdCAtYW5kICgkYmVmb3JlVG90LmN1cklzbyAtZXEgJGFmdGVyVG90LmN1cklzbykgLWFuZCAkYWZ0ZXJUb3QudmFsIC1sdCAoJGJlZm9yZVRvdC52YWwg
-        LSAwLjAxKSkgewogICAgICAgICAgICAkc3YgPSAkYmVmb3JlVG90LnZhbCAtICRhZnRlclRvdC52YWwKICAgICAgICAgICAgJHBjID0gW01hdGhdOjpSb3Vu
-        ZCgoJHN2IC8gJGJlZm9yZVRvdC52YWwpICogMTAwKQogICAgICAgICAgICAkY3VyID0gaWYgKCRhZnRlclRvdC5jdXIpIHsgJGFmdGVyVG90LmN1ciB9IGVs
-        c2UgeyAkYmVmb3JlVG90LmN1ciB9CiAgICAgICAgICAgICRzdCA9ICd2YWxpZCcKICAgICAgICAgICAgJHNhdiA9ICgnLScgKyBbc3RyaW5nXTo6Rm9ybWF0
-        KCd7MDpGMn0nLCAkc3YpICsgJyAnICsgJGN1ciArICcgKC0nICsgJHBjICsgJyUpJykKICAgICAgICAgICAgJG1zZyA9ICgnRFpJQcWBQSEgQ2VuYSBzcGFk
-        xYJhIHogJyArIFtzdHJpbmddOjpGb3JtYXQoJ3swOkYyfScsICRiZWZvcmVUb3QudmFsKSArICcgJyArICRjdXIgKyAnIGRvICcgKyBbc3RyaW5nXTo6Rm9y
-        bWF0KCd7MDpGMn0nLCAkYWZ0ZXJUb3QudmFsKSArICcgJyArICRjdXIgKyAnLicpCiAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgJGFpSnVkZ2VkID0g
-        JGZhbHNlCiAgICAgICAgICAgIGlmICgkSm9icy5haSAtYW5kICRKb2JzLmFpLmVuYWJsZWQgLWFuZCAkZGlmZi5MZW5ndGggLWdlIDQgLWFuZCAtbm90IChU
-        ZXN0LVBhdGggLUxpdGVyYWxQYXRoICRTdG9wRmxhZykpIHsKICAgICAgICAgICAgICAgIFNldC1TdGVwICRjLmNvZGUgJGMuaWR4ICRUb3RhbENvdW50ICgn
-        WycgKyAkYy5pZHggKyAnLycgKyAkVG90YWxDb3VudCArICddIEFJIG9jZW5pYSBvZHBvd2llZMW6IGtvc3p5a2EuLi4nKQogICAgICAgICAgICAgICAgJGJU
-        b3RTdHIgPSBpZiAoJGJlZm9yZVRvdCkgeyAoW3N0cmluZ10kYmVmb3JlVG90LnZhbCArICcgJyArICRiZWZvcmVUb3QuY3VyKSB9IGVsc2UgeyAnYnJhaycg
-        fQogICAgICAgICAgICAgICAgJGFUb3RTdHIgPSBpZiAoJGFmdGVyVG90KSB7IChbc3RyaW5nXSRhZnRlclRvdC52YWwgKyAnICcgKyAkYWZ0ZXJUb3QuY3Vy
-        KSB9IGVsc2UgeyAnYnJhaycgfQogICAgICAgICAgICAgICAgJGFpU3lzViA9ICdPY2VuaWFqIHd5bmlrIHdwaXNhbmlhIGtvZHUgcmFiYXRvd2VnbyB3IGtv
-        c3p5a3Ugc2tsZXB1LiBad3LDs8SHIHd5xYLEhWN6bmllIEpTT046IHsic3RhdHVzIjoidmFsaWQifCJpbnZhbGlkInwiY29uZGl0aW9uX25vdF9tZXQifCJt
-        YW51YWxfbmVlZGVkIiwic2F2aW5ncyI6Imtyw7N0a2kgcmFiYXQgbHViIHB1c3R5IHN0cmluZyIsIm1lc3NhZ2UiOiIxIGtvbmtyZXRuZSB6ZGFuaWUgcG8g
-        cG9sc2t1In0uIFVzdGF3IHZhbGlkIFRZTEtPIGdkeSBza2xlcCBqZWRub3puYWN6bmllIHBvdHdpZXJkemnFgiBuYWxpY3plbmllIHJhYmF0dSwgZGFybW93
-        ZWogZG9zdGF3eSBsdWIgZ3JhdGlzdS4gR2R5IGJyYWt1amUga3dvdHkgbWluaW1hbG5laiwgbG9nb3dhbmlhLCBhcGxpa2FjamkgbHViIGthdGVnb3JpaSAt
-        PiBjb25kaXRpb25fbm90X21ldC4gR2R5IGtvZCBvZHJ6dWNvbnkgbHViIGJyYWsgem1pYW55IC0+IGludmFsaWQuJwogICAgICAgICAgICAgICAgJGFpVXNl
-        clYgPSAoJ0tvZDogJyArICRjLmNvZGUgKyAiYG5TdW1hIHByemVkOiAiICsgJGJUb3RTdHIgKyAiYG5TdW1hIHBvOiAiICsgJGFUb3RTdHIgKyAiYG5Ob3dl
-        IGtvbXVuaWthdHkgc2tsZXB1OiAiICsgJGRpZmYuU3Vic3RyaW5nKDAsIFtNYXRoXTo6TWluKDE0MDAsICRkaWZmLkxlbmd0aCkpKQogICAgICAgICAgICAg
-        ICAgJHZPYmogPSBJbnZva2UtQWlKc29uICRhaVN5c1YgJGFpVXNlclYKICAgICAgICAgICAgICAgIGlmICgkdk9iaiAtYW5kICR2T2JqLnN0YXR1cyAtYW5k
-        IEAoJ3ZhbGlkJywnaW52YWxpZCcsJ2NvbmRpdGlvbl9ub3RfbWV0JywnbWFudWFsX25lZWRlZCcpIC1jb250YWlucyAoW3N0cmluZ10kdk9iai5zdGF0dXMp
-        KSB7CiAgICAgICAgICAgICAgICAgICAgJHN0ID0gW3N0cmluZ10kdk9iai5zdGF0dXMKICAgICAgICAgICAgICAgICAgICBpZiAoJHZPYmoubWVzc2FnZSkg
-        eyAkbXNnID0gW3N0cmluZ10kdk9iai5tZXNzYWdlIH0KICAgICAgICAgICAgICAgICAgICBpZiAoJHZPYmouc2F2aW5ncykgeyAkc2F2ID0gW3N0cmluZ10k
-        dk9iai5zYXZpbmdzIH0KICAgICAgICAgICAgICAgICAgICAkc3RlcHMuQWRkKCdBSSBvY2VuacWCbyBrb211bmlrYXQga29zenlrYSAoJyArICRzdCArICcp
-        JykKICAgICAgICAgICAgICAgICAgICAkYWlKdWRnZWQgPSAkdHJ1ZQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgICAgIGlmICgt
-        bm90ICRhaUp1ZGdlZCkgewogICAgICAgICAgICAgICAgaWYgKCRkaWZmIC1tYXRjaCAnKD9pKShuaWVccytyb3pwb3puYW5vXHMrKD86dGVnb1xzKyk/a29k
-        dXxuaWVccytha3R5d293YW5vXHMra29kdXxzcHJhd2TFulxzK3BvcHJhd25vxZvEh1xzK2tvZHV8a29kXHMrKD86amVzdFxzKyk/KD86bmllcHJhd2lkxYJv
-        d3xuaWVwb3ByYXdufG5pZWFrdHl3bnl8bmlld2HFvG55fHd5Z2FzxYIpfGJyYWtccyt0YWtpZWdvXHMra29kdXxuaWVccyttYVxzK3Rha2llZ29ccytrb2R1
-        fGLFgsSZZG55XHMra29kfGtvZFxzK25pZVxzK2lzdG5pZWplfGtvZFxzK25pZVxzK2R6aWHFgmF8em9zdGHFglxzK2p1xbxccyt3eWtvcnp5c3Rhbnl8bGlt
-        aXRccyt1xbx5xIdccysoPzp6b3N0YcWCXHMrKT93eWN6ZXJwYW55fCg/OmludmFsaWR8ZXhwaXJlZHxub3Rccyt2YWxpZHxub3Rccytmb3VuZHxhbHJlYWR5
-        XHMrdXNlZClccyooPzpwcm9tb3xjb3Vwb258dm91Y2hlcnxkaXNjb3VudCk/XHMqY29kZXxrb2RccytuaWVccyt6b3N0YcWCXHMrKD86emFzdG9zb3dhbnl8
-        YWt0eXdvd2FueXx6bmFsZXppb255KSknKSB7CiAgICAgICAgICAgICAgICAgICAgJHN0ID0gJ2ludmFsaWQnCiAgICAgICAgICAgICAgICAgICAgJG1zZyA9
-        ICgnU2tsZXAgb2RyenVjacWCIGtvZDogJyArICRkaWZmLlN1YnN0cmluZygwLCBbTWF0aF06Ok1pbigxNjAsICRkaWZmLkxlbmd0aCkpKQogICAgICAgICAg
-        ICAgICAgfSBlbHNlaWYgKCRkaWZmIC1tYXRjaCAnKD9pKSh1d3pnbMSZZG5pb25cdytccysoPzprdXBvbnxrb2R8cmFiYXQpW158XXswLDYwfXxrdXBvblxz
-        K3V3emdsxJlkbmlvbnlbXnxdezAsNjB9fGtvZFxzKyg/OnJhYmF0b3d5XHMrfHByb21vY3lqbnlccyspPyg/Onpvc3RhxYJccyspPyg/Onphc3Rvc293YW55
-        fGFrdHl3b3dhbnl8ZG9kYW55fHByenlqxJl0eSl8cmFiYXRccysoPzp6b3N0YcWCXHMrKT8oPzpuYWxpY3pvbnl8ZG9kYW55KXxyYWJhdFxzKjpccyotXHMq
-        XGQrWy4sXT9cZCpccyooPzp6xYJ8cGxufGV1cnzigqx8XCR8dXNkfGdicHzCoyk/fHpuacW8a2Fccyo6XHMqLVxzKlxkK1suLF0/XGQqXHMqKD86esWCfHBs
-        bnxldXJ84oKsfFwkfHVzZHxnYnB8wqMpP3xrb2Rccytha3R5d255fHR3w7NqXHMrcmFiYXR8b2JuacW8b25vXHMrY2VuxJl8emFvc3pjesSZZHppc3ooPzpc
-        cytuYVxzK3phbcOzd2llbml1KT9ccytcZCtbLixdP1xkKlxzKig/OnrFgnxwbG58ZXVyfOKCrHxcJHx1c2R8Z2JwfMKjKT98b3N6Y3rEmWR6YXN6XHMrXGQr
-        Wy4sXT9cZCpccyooPzp6xYJ8cGxufGV1cnzigqx8XCR8dXNkfGdicHzCoyk/fG9zemN6xJlkbm/Fm8SHXHMqOlxzKlxkK3woPzpjb3Vwb258cHJvbW98dm91
-        Y2hlcnxkaXNjb3VudClccyooPzpjb2RlXHMrKT8oPzphcHBsaWVkfGFjY2VwdGVkfGFkZGVkfGFjdGl2YXRlZCl8eW91XHMrc2F2ZWQpJyAtYW5kICRkaWZm
-        IC1ub3RtYXRjaCAnKD9pKShuaWVccytyb3pwb3puYW5vfG5pZVxzK2FrdHl3b3dhbm98bmllXHMrem9zdGHFgnxuaWVwcmF3aWTFgm93fHd5Z2FzxYJ8aW52
-        YWxpZHxleHBpcmVkfG5vdFxzK3ZhbGlkKScpIHsKICAgICAgICAgICAgICAgICAgICAkaGl0VHh0ID0gJE1hdGNoZXNbMF0uVHJpbSgpCiAgICAgICAgICAg
-        ICAgICAgICAgJHN0ID0gJ3ZhbGlkJwogICAgICAgICAgICAgICAgICAgICRzYXYgPSAnS29kIHphc3Rvc293YW55JwogICAgICAgICAgICAgICAgICAgIGlm
-        ICgkZGlmZiAtbWF0Y2ggJyg/aSkoLVxzKlxkezEsNH0oPzpbLixdXGR7Mn0pP1xzKig/OnrFgnxwbG58ZXVyfOKCrHxcJHx1c2R8Z2JwfMKjKSknKSB7CiAg
-        ICAgICAgICAgICAgICAgICAgICAgICRzYXYgPSAoJE1hdGNoZXNbMV0gLXJlcGxhY2UgJ1xzKycsJyAnKQogICAgICAgICAgICAgICAgICAgIH0gZWxzZWlm
-        ICgkZGlmZiAtbWF0Y2ggJyg/aSkoPzp6YW9zemN6xJlkemlzeig/OlxzK25hXHMremFtw7N3aWVuaXUpP3xvc3pjesSZZHphc3opXHMrKFxkezEsNH0oPzpb
-        LixdXGR7Mn0pP1xzKig/OnrFgnxwbG58ZXVyfOKCrHxcJHx1c2R8Z2JwfMKjKSknKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICRzYXYgPSAoJy0nICsg
-        KCRNYXRjaGVzWzFdIC1yZXBsYWNlICdccysnLCcgJykpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICRtc2cgPSAoJ0RaSUHF
-        gUEhIFNrbGVwIHBvdHdpZXJkemnFgiBrb2Q6ICcgKyAkaGl0VHh0ICsgJChpZiAoJHNhdiAtbmUgJ0tvZCB6YXN0b3Nvd2FueScpIHsgJyAoJyArICRzYXYg
-        KyAnKScgfSBlbHNlIHsgJycgfSkpCiAgICAgICAgICAgICAgICB9IGVsc2VpZiAoJGRpZmYgLW1hdGNoICcoP2kpKG1pbmltYWxuXHcrXHMrKD86d2FydG/F
-        m3xrd290fHphbcOzd2llbil8bWluaW11bVxzKyg/OnNwZW5kfG9yZGVyfGFtb3VudCl8YnJha1xzK3Byb2R1a3TDs3dccytvYmrEmXR5Y2h8bmllXHMrb2Jl
-        am11amV8d3lrbHVjem9ufG5pZVxzK3NwZcWCbmlhXHMrd2FydW5rfG5pZVxzK8WCxIVjenlccytzacSZfG5pZVxzK2RvdHljenl8dHlsa29ccytkbGF8emFs
-        b2d1alxzK3NpxJl8d3ltYWdhbmVccytsb2dvd2FufGxvZ1xzK2lufHNpZ25ccytpbnxtdXNpXHMrd3lub3NpxId8ZG9kYWpccytqZXN6Y3plfHd5xYLEhWN6
-        bmllXHMrd1xzK2FwbGlrYWNqaXx3XHMrYXBsaWthY2ppfGZpcnN0XHMrb3JkZXJ8cGllcndzemVccyt6YW3Ds3dpZW5pZSknKSB7CiAgICAgICAgICAgICAg
-        ICAgICAgJHN0ID0gJ2NvbmRpdGlvbl9ub3RfbWV0JwogICAgICAgICAgICAgICAgICAgICRtc2cgPSAoJ1dhcnVuZWsgc2tsZXB1OiAnICsgJGRpZmYuU3Vi
-        c3RyaW5nKDAsIFtNYXRoXTo6TWluKDE2MCwgJGRpZmYuTGVuZ3RoKSkpCiAgICAgICAgICAgICAgICB9IGVsc2VpZiAoJGRpZmYgLW1hdGNoICcoP2kpKG5p
-        ZVxzK2FrdHl3b3dhbm98c3ByYXdkxbpccytwb3ByYXdub8WbxId8bmllcHJhd2lkxYJvd3xuaWVwb3ByYXdufHd5Z2FzxYJ8bmllYWt0eXdueXxuaWVccytp
-        c3RuaWVqZXxuaWVccytkemlhxYJhfG5pZXdhxbxueXxqdcW8XHMrd3lrb3J6eXN0YW55fGxpbWl0XHMrdcW8ecSHfGJyYWtccyt0YWtpZWdvXHMra29kdXxu
-        aWVccyttYVxzK3Rha2llZ29ccytrb2R1fG5pZVxzK3JvenBvem5hbm98aW52YWxpZHxleHBpcmVkfG5vdFxzK3ZhbGlkfG5vdFxzK2ZvdW5kfGFscmVhZHlc
-        cyt1c2VkfGLFgsSZZG55XHMra29kfG5pZVxzK3puYWxlemlvbm98a29kXHMrbmllXHMrem9zdGHFgiknKSB7CiAgICAgICAgICAgICAgICAgICAgJHN0ID0g
-        J2ludmFsaWQnCiAgICAgICAgICAgICAgICAgICAgJG1zZyA9ICgnU2tsZXAgb2RyenVjacWCIGtvZDogJyArICRkaWZmLlN1YnN0cmluZygwLCBbTWF0aF06
-        Ok1pbigxNjAsICRkaWZmLkxlbmd0aCkpKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIFNhdmUtUmVzICRjLmlk
-        eCAkYy5jb2RlICRzdCAkbXNnICRzYXYgJHN0ZXBzLlRvQXJyYXkoKQogICAgICAgIGlmICgkc3QgLWVxICd2YWxpZCcgLWFuZCAkYy5pZHggLWx0ICRUb3Rh
-        bENvdW50KSB7CiAgICAgICAgICAgICRyZW1PayA9IFtib29sXShFdmFsLUpTICRKc1JlbW92ZUNwbikKICAgICAgICAgICAgaWYgKCRyZW1PaykgeyBTdGFy
-        dC1TbGVlcCAtTWlsbGlzZWNvbmRzIDkwMCB9IGVsc2UgeyAkQ2FydFJlYWR5ID0gJGZhbHNlIH0KICAgICAgICB9CiAgICB9Cn0gZmluYWxseSB7CiAgICB0
-        cnkgeyAkV3MuRGlzcG9zZSgpIH0gY2F0Y2gge30KICAgIHRyeSB7CiAgICAgICAgaWYgKCRCcm93c2VyUHJvYyAtYW5kIC1ub3QgJEJyb3dzZXJQcm9jLkhh
-    )"
-    b64 .= "
-    (LTrim Join
-        c0V4aXRlZCkgeyAmIHRhc2traWxsLmV4ZSAvRiAvVCAvUElEICRCcm93c2VyUHJvYy5JZCAyPiRudWxsIHwgT3V0LU51bGwgfQogICAgICAgIEdldC1DaW1J
-        bnN0YW5jZSBXaW4zMl9Qcm9jZXNzIC1FcnJvckFjdGlvbiBTaWxlbnRseUNvbnRpbnVlIHwgV2hlcmUtT2JqZWN0IHsgJF8uQ29tbWFuZExpbmUgLWFuZCAk
-        Xy5Db21tYW5kTGluZS5Db250YWlucygkUHJvZmlsZURpcikgfSB8IEZvckVhY2gtT2JqZWN0IHsgU3RvcC1Qcm9jZXNzIC1JZCAkXy5Qcm9jZXNzSWQgLUZv
-        cmNlIC1FcnJvckFjdGlvbiBTaWxlbnRseUNvbnRpbnVlIH0KICAgIH0gY2F0Y2gge30KICAgIFdyaXRlLUF0b21pYyAoSm9pbi1QYXRoICRXb3JrRGlyICdk
-        b25lLmZsYWcnKSAnb2snCn0K
-    )"
-    ps := DekodujBase64UrlUTF8(b64)
+    ps := ""
+    ps .= "$ErrorActionPreference = 'SilentlyContinue'" ((1) ? "`n" : "")
+    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12" ((1) ? "`n" : "")
+    ps .= "$WorkDir = '__WORKDIR__'" ((1) ? "`n" : "")
+    ps .= "$JobsPath = Join-Path $WorkDir 'jobs.json'" ((1) ? "`n" : "")
+    ps .= "try { $Jobs = Get-Content -LiteralPath $JobsPath -Raw -Encoding UTF8 | ConvertFrom-Json } finally { try { Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue } catch {} }" ((1) ? "`n" : "")
+    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'" ((1) ? "`n" : "")
+    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'" ((1) ? "`n" : "")
+    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Write-Atomic([string]$Path, [string]$Text) {" ((1) ? "`n" : "")
+    ps .= "    $t = $Path + '.tmp'" ((1) ? "`n" : "")
+    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))" ((1) ? "`n" : "")
+    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Set-Step([string]$Code, [int]$Idx, [int]$Total, [string]$Msg) {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'state.json') (@{code=$Code;idx=$Idx;total=$Total;step=$Msg} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Save-Res([int]$Idx, [string]$Code, [string]$Status, [string]$Msg, [string]$Sav, [string[]]$Steps) {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir ('res_' + $Idx + '.json')) (@{code=$Code;status=$Status;message=$Msg;savings=$Sav;steps=@($Steps)} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Invoke-AiJson([string]$SysPrompt, [string]$UserPrompt) {" ((1) ? "`n" : "")
+    ps .= "    if (-not $Jobs.ai -or -not $Jobs.ai.enabled) { return $null }" ((1) ? "`n" : "")
+    ps .= "    $prov = ([string]$Jobs.ai.provider).ToLower()" ((1) ? "`n" : "")
+    ps .= "    $key = [string]$Jobs.ai.api_key" ((1) ? "`n" : "")
+    ps .= "    $model = [string]$Jobs.ai.model" ((1) ? "`n" : "")
+    ps .= "    $baseUrl = [string]$Jobs.ai.base_url" ((1) ? "`n" : "")
+    ps .= "    if ($baseUrl -and $baseUrl -notmatch '^https://' -and -not ($prov -eq 'ollama' -and $baseUrl -match '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)')) { return $null }" ((1) ? "`n" : "")
+    ps .= "    if ($prov -ne 'ollama' -and -not $key) { return $null }" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $rawText = ''" ((1) ? "`n" : "")
+    ps .= "        if ($prov -eq 'gemini') {" ((1) ? "`n" : "")
+    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'https://generativelanguage.googleapis.com/v1beta' }" ((1) ? "`n" : "")
+    ps .= "            $url = $ep + '/models/' + [Uri]::EscapeDataString($model) + ':generateContent?key=' + [Uri]::EscapeDataString($key)" ((1) ? "`n" : "")
+    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
+    ps .= "                systemInstruction = @{ parts = @(@{ text = $SysPrompt }) }" ((1) ? "`n" : "")
+    ps .= "                contents = @(@{ role = 'user'; parts = @(@{ text = $UserPrompt }) })" ((1) ? "`n" : "")
+    ps .= "                generationConfig = @{ temperature = 0.05; maxOutputTokens = 1024; responseMimeType = 'application/json' }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 10 -Compress))" ((1) ? "`n" : "")
+    ps .= "            $resp = $null" ((1) ? "`n" : "")
+    ps .= "            try {" ((1) ? "`n" : "")
+    ps .= "                $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
+    ps .= "            } catch {" ((1) ? "`n" : "")
+    ps .= "                $sc = 0" ((1) ? "`n" : "")
+    ps .= "                try { $sc = [int]$_.Exception.Response.StatusCode } catch {}" ((1) ? "`n" : "")
+    ps .= "                if ($sc -eq 404) {" ((1) ? "`n" : "")
+    ps .= "                    try {" ((1) ? "`n" : "")
+    ps .= "                        $mList = Invoke-RestMethod -Uri ($ep + '/models?pageSize=100&key=' + [Uri]::EscapeDataString($key)) -TimeoutSec 10" ((1) ? "`n" : "")
+    ps .= "                        $cands = @()" ((1) ? "`n" : "")
+    ps .= "                        foreach ($mo in @($mList.models)) {" ((1) ? "`n" : "")
+    ps .= "                            $id = ([string]$mo.name) -replace '^models/', ''" ((1) ? "`n" : "")
+    ps .= "                            $mth = @($mo.supportedGenerationMethods)" ((1) ? "`n" : "")
+    ps .= "                            if ($id -and ($id -ne $model) -and ($mth -contains 'generateContent') -and ($id -match '^gemini') -and ($id -notmatch '(?i)(^gemini-(1\.|2\.0|2\.5)|preview|exp|beta|thinking|embedding|imagen|veo|tts|image|audio|aqa|robotics|computer-use|learnlm|deep-research|nano-banana|lyria|vision)')) {" ((1) ? "`n" : "")
+    ps .= "                                $cands += $id" ((1) ? "`n" : "")
+    ps .= "                            }" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                        $scored = foreach ($cid in $cands) {" ((1) ? "`n" : "")
+    ps .= "                            $cSc = 0" ((1) ? "`n" : "")
+    ps .= "                            if ($cid -match 'gemini-(\d+)(?:\.(\d+))?') { $cSc += ([int]$Matches[1]) * 100 + $(if ($Matches[2]) { [int]$Matches[2] * 10 } else { 0 }) }" ((1) ? "`n" : "")
+    ps .= "                            if ($cid -eq 'gemini-3.5-flash-lite') { $cSc += 65 } elseif ($cid -eq 'gemini-3.6-flash') { $cSc += 55 }" ((1) ? "`n" : "")
+    ps .= "                            if ($cid -match '(?i)flash-lite') { $cSc += 40 } elseif ($cid -match '(?i)flash') { $cSc += 30 }" ((1) ? "`n" : "")
+    ps .= "                            [PSCustomObject]@{ id = $cid; sc = $cSc }" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                        $pickObj = $scored | Sort-Object sc -Descending | Select-Object -First 1" ((1) ? "`n" : "")
+    ps .= "                        $pick = if ($pickObj) { [string]$pickObj.id } else { '' }" ((1) ? "`n" : "")
+    ps .= "                        if ($pick) {" ((1) ? "`n" : "")
+    ps .= "                            $Jobs.ai.model = $pick" ((1) ? "`n" : "")
+    ps .= "                            $url2 = $ep + '/models/' + [Uri]::EscapeDataString($pick) + ':generateContent?key=' + [Uri]::EscapeDataString($key)" ((1) ? "`n" : "")
+    ps .= "                            $resp = Invoke-RestMethod -Uri $url2 -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                    } catch {}" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if ($resp -and $resp.candidates -and $resp.candidates.Count -gt 0 -and $resp.candidates[0].content -and $resp.candidates[0].content.parts) {" ((1) ? "`n" : "")
+    ps .= "                foreach ($pt in $resp.candidates[0].content.parts) {" ((1) ? "`n" : "")
+    ps .= "                    if ($pt.text -and -not $pt.thought) { $rawText += [string]$pt.text }" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        } elseif ($prov -eq 'ollama') {" ((1) ? "`n" : "")
+    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'http://127.0.0.1:11434' }" ((1) ? "`n" : "")
+    ps .= "            $ep = $ep -replace '(?i)/api/(?:chat|tags)$', ''" ((1) ? "`n" : "")
+    ps .= "            $url = $ep + '/api/chat'" ((1) ? "`n" : "")
+    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
+    ps .= "                model = $model" ((1) ? "`n" : "")
+    ps .= "                stream = $false" ((1) ? "`n" : "")
+    ps .= "                format = 'json'" ((1) ? "`n" : "")
+    ps .= "                options = @{ temperature = 0.05; num_predict = 1024 }" ((1) ? "`n" : "")
+    ps .= "                messages = @(" ((1) ? "`n" : "")
+    ps .= "                    @{ role = 'system'; content = $SysPrompt }," ((1) ? "`n" : "")
+    ps .= "                    @{ role = 'user'; content = $UserPrompt }" ((1) ? "`n" : "")
+    ps .= "                )" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))" ((1) ? "`n" : "")
+    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 30" ((1) ? "`n" : "")
+    ps .= "            if ($resp -and $resp.message) { $rawText = [string]$resp.message.content }" ((1) ? "`n" : "")
+    ps .= "        } else {" ((1) ? "`n" : "")
+    ps .= "            $url = $baseUrl" ((1) ? "`n" : "")
+    ps .= "            if (-not $url) {" ((1) ? "`n" : "")
+    ps .= "                if ($prov -eq 'groq') { $url = 'https://api.groq.com/openai/v1/chat/completions' }" ((1) ? "`n" : "")
+    ps .= "                elseif ($prov -eq 'openrouter') { $url = 'https://openrouter.ai/api/v1/chat/completions' }" ((1) ? "`n" : "")
+    ps .= "                else { $url = 'https://api.openai.com/v1/chat/completions' }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            $hdrs = @{ 'Authorization' = ('Bearer ' + $key); 'Cache-Control' = 'no-store' }" ((1) ? "`n" : "")
+    ps .= "            if ($prov -eq 'openrouter') { $hdrs['HTTP-Referer'] = 'https://promocodesfinder.local'; $hdrs['X-Title'] = 'Promo Codes Finder' }" ((1) ? "`n" : "")
+    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
+    ps .= "                model = $model" ((1) ? "`n" : "")
+    ps .= "                temperature = 0.05" ((1) ? "`n" : "")
+    ps .= "                max_tokens = 1024" ((1) ? "`n" : "")
+    ps .= "                messages = @(" ((1) ? "`n" : "")
+    ps .= "                    @{ role = 'system'; content = $SysPrompt }," ((1) ? "`n" : "")
+    ps .= "                    @{ role = 'user'; content = $UserPrompt }" ((1) ? "`n" : "")
+    ps .= "                )" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if ($prov -eq 'openai' -or $prov -eq 'groq') { $bodyObj['response_format'] = @{ type = 'json_object' } }" ((1) ? "`n" : "")
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))" ((1) ? "`n" : "")
+    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers $hdrs -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
+    ps .= "            if ($resp -and $resp.choices -and $resp.choices.Count -gt 0) { $rawText = [string]$resp.choices[0].message.content }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if (-not $rawText) { return $null }" ((1) ? "`n" : "")
+    ps .= "        $clean = ($rawText -replace '(?is)<think>.*?</think>', '').Trim()" ((1) ? "`n" : "")
+    ps .= "        if ($clean -match '(?s)``````(?:json)?\s*(.*?)\s*``````') { $clean = $Matches[1].Trim() }" ((1) ? "`n" : "")
+    ps .= "        $sIdx = $clean.IndexOf('{')" ((1) ? "`n" : "")
+    ps .= "        $eIdx = $clean.LastIndexOf('}')" ((1) ? "`n" : "")
+    ps .= "        if ($sIdx -ge 0 -and $eIdx -gt $sIdx) { $clean = $clean.Substring($sIdx, $eIdx - $sIdx + 1) }" ((1) ? "`n" : "")
+    ps .= "        return ($clean | ConvertFrom-Json)" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)" ((1) ? "`n" : "")
+    ps .= "$Listener.Start()" ((1) ? "`n" : "")
+    ps .= "$Port = $Listener.LocalEndpoint.Port" ((1) ? "`n" : "")
+    ps .= "$Listener.Stop()" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$q = [char]34" ((1) ? "`n" : "")
+    ps .= "$argParts = @(" ((1) ? "`n" : "")
+    ps .= "    '--remote-debugging-port=' + $Port," ((1) ? "`n" : "")
+    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q," ((1) ? "`n" : "")
+    ps .= "    '--window-size=1280,720'," ((1) ? "`n" : "")
+    ps .= "    '--lang=pl-PL'," ((1) ? "`n" : "")
+    ps .= "    '--no-first-run'," ((1) ? "`n" : "")
+    ps .= "    '--no-default-browser-check'," ((1) ? "`n" : "")
+    ps .= "    '--disable-popup-blocking'," ((1) ? "`n" : "")
+    ps .= "    '--disable-blink-features=AutomationControlled'" ((1) ? "`n" : "")
+    ps .= ")" ((1) ? "`n" : "")
+    ps .= "if (-not $Jobs.visible) { $argParts += '--headless=new' }" ((1) ? "`n" : "")
+    ps .= "$argParts += 'about:blank'" ((1) ? "`n" : "")
+    ps .= "$argStr = $argParts -join ' '" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList $argStr -PassThru" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$WsUrl = ''" ((1) ? "`n" : "")
+    ps .= "for ($w = 0; $w -lt 60; $w++) {" ((1) ? "`n" : "")
+    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "    Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2" ((1) ? "`n" : "")
+    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1" ((1) ? "`n" : "")
+    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "if (-not $WsUrl) {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'err:Nie udalo sie polaczyc z przegladarka (CDP)'" ((1) ? "`n" : "")
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
+    ps .= "    exit 1" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()" ((1) ? "`n" : "")
+    ps .= "try {" ((1) ? "`n" : "")
+    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "} catch {" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') ('err:Blad polaczenia WebSocket CDP: ' + $_.Exception.Message)" ((1) ? "`n" : "")
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
+    ps .= "    exit 1" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "$script:CmdId = 0" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 15000) {" ((1) ? "`n" : "")
+    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }" ((1) ? "`n" : "")
+    ps .= "    $script:CmdId++" ((1) ? "`n" : "")
+    ps .= "    $id = $script:CmdId" ((1) ? "`n" : "")
+    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 10 -Compress)" ((1) ? "`n" : "")
+    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)" ((1) ? "`n" : "")
+    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)" ((1) ? "`n" : "")
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "        $buf = New-Object byte[] 65536" ((1) ? "`n" : "")
+    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {" ((1) ? "`n" : "")
+    ps .= "            $ms = New-Object System.IO.MemoryStream" ((1) ? "`n" : "")
+    ps .= "            do {" ((1) ? "`n" : "")
+    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
+    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }" ((1) ? "`n" : "")
+    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }" ((1) ? "`n" : "")
+    ps .= "            } while (-not $r.EndOfMessage)" ((1) ? "`n" : "")
+    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())" ((1) ? "`n" : "")
+    ps .= "            $ms.Dispose()" ((1) ? "`n" : "")
+    ps .= "            try {" ((1) ? "`n" : "")
+    ps .= "                $obj = $txt | ConvertFrom-Json" ((1) ? "`n" : "")
+    ps .= "                if ($obj.id -eq $id) { return $obj.result }" ((1) ? "`n" : "")
+    ps .= "            } catch {}" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    } catch {} finally { $cts.Dispose() }" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Eval-JS([string]$Expr) {" ((1) ? "`n" : "")
+    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }" ((1) ? "`n" : "")
+    ps .= "    if ($r -and $r.result) { return $r.result.value }" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Wait-PageReady([int]$MaxMs = 7500) {" ((1) ? "`n" : "")
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
+    ps .= "    Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
+    ps .= "    while ($sw.ElapsedMilliseconds -lt $MaxMs) {" ((1) ? "`n" : "")
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "        $rs = [string](Eval-JS 'document.readyState')" ((1) ? "`n" : "")
+    ps .= "        $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
+    ps .= "        if ($rs -eq 'complete' -and $bl -gt 80) {" ((1) ? "`n" : "")
+    ps .= "            Start-Sleep -Milliseconds 450" ((1) ? "`n" : "")
+    ps .= "            return" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        Start-Sleep -Milliseconds 300" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Snap-Screen() {" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $r = Send-CDP 'Page.captureScreenshot' @{ format='jpeg'; quality=58 } 8000" ((1) ? "`n" : "")
+    ps .= "        if ($r -and $r.data) {" ((1) ? "`n" : "")
+    ps .= "            $tmp = Join-Path $WorkDir 'preview.jpg.tmp'" ((1) ? "`n" : "")
+    ps .= "            $dst = Join-Path $WorkDir 'preview.jpg'" ((1) ? "`n" : "")
+    ps .= "            [System.IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String($r.data))" ((1) ? "`n" : "")
+    ps .= "            Move-Item -LiteralPath $tmp -Destination $dst -Force" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Convert-PriceNum([string]$Raw) {" ((1) ? "`n" : "")
+    ps .= "    $s = $Raw -replace '[\s\u00a0\u202f\u2009]', ''" ((1) ? "`n" : "")
+    ps .= "    if ($s.Contains(',') -and $s.Contains('.')) {" ((1) ? "`n" : "")
+    ps .= "        if ($s.LastIndexOf(',') -gt $s.LastIndexOf('.')) { $s = $s.Replace('.', '').Replace(',', '.') } else { $s = $s.Replace(',', '') }" ((1) ? "`n" : "")
+    ps .= "    } elseif ($s.Contains(',')) {" ((1) ? "`n" : "")
+    ps .= "        $parts = $s.Split(',')" ((1) ? "`n" : "")
+    ps .= "        if ($parts[$parts.Length - 1].Length -le 2) { $s = ($parts[0..($parts.Length - 2)] -join '') + '.' + $parts[$parts.Length - 1] } else { $s = ($parts -join '') }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    return [double]::Parse($s, [System.Globalization.CultureInfo]::InvariantCulture)" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Norm-Cur([string]$RawCur) {" ((1) ? "`n" : "")
+    ps .= "    $u = $RawCur.Trim().ToUpper().Replace('ZŁ','PLN')" ((1) ? "`n" : "")
+    ps .= "    if ($u -eq '€') { return 'EUR' }" ((1) ? "`n" : "")
+    ps .= "    if ($u -eq '$') { return 'USD' }" ((1) ? "`n" : "")
+    ps .= "    if ($u -eq '£') { return 'GBP' }" ((1) ? "`n" : "")
+    ps .= "    return $u" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "function Parse-Total([string]$Txt) {" ((1) ? "`n" : "")
+    ps .= "    if (-not $Txt) { return $null }" ((1) ? "`n" : "")
+    ps .= "    $cleanLines = @()" ((1) ? "`n" : "")
+    ps .= "    foreach ($ln in ($Txt -split '\r?\n')) {" ((1) ? "`n" : "")
+    ps .= "        if ($ln -match '(?i)(raty|rata\s|miesięczn|rrso|/\s*mies|cashback|punkt)' -and $ln -notmatch '(?i)(do\s+zapłaty|łącznie|razem|suma|total|podsumowanie)') { continue }" ((1) ? "`n" : "")
+    ps .= "        $cleanLines += $ln" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    $cleanTxt = $cleanLines -join [Environment]::NewLine" ((1) ? "`n" : "")
+    ps .= "    $numPat = '(\d{1,3}(?:[\s\u00a0\u202f.,]\d{3})*(?:[.,]\d{2})?|\d{1,6}(?:[.,]\d{2})?)'" ((1) ? "`n" : "")
+    ps .= "    $curPat = '(zł|pln|eur|€|\$|usd|gbp|£)'" ((1) ? "`n" : "")
+    ps .= "    $bridge = '(?:\s*(?:\([^)]{1,35}\)|brutto|w\s+tym\s+vat|z\s+vat|z\s+dostaw[ąa]|incl\.?\s*vat))*\s*[:\-]?\s*'" ((1) ? "`n" : "")
+    ps .= "    $tiers = @(" ((1) ? "`n" : "")
+    ps .= "        '(?:do\s+zapłaty|kwota\s+do\s+zapłaty|razem\s+do\s+zapłaty|łącznie\s+do\s+zapłaty|wartość\s+całkowita|cena\s+całkowita|kwota\s+całkowita|ceny?\s+zawieraj[ąa]\s+podatek\s+vat|order\s+total|grand\s+total|estimated\s+total|total\s+to\s+pay)'," ((1) ? "`n" : "")
+    ps .= "        '(?:łącznie|razem|suma\s+zamówienia|wartość\s+koszyka|wartość\s+zamówienia|podsumowanie|suma|total|subtotal)'," ((1) ? "`n" : "")
+    ps .= "        '(?:wartość\s+produktów|cena\s+produktów|produkty\s+razem)'" ((1) ? "`n" : "")
+    ps .= "    )" ((1) ? "`n" : "")
+    ps .= "    foreach ($lbl in $tiers) {" ((1) ? "`n" : "")
+    ps .= "        $hits = @()" ((1) ? "`n" : "")
+    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $numPat + '\s*' + $curPat + '(?![A-Za-z])')) {" ((1) ? "`n" : "")
+    ps .= "            try {" ((1) ? "`n" : "")
+    ps .= "                $v = Convert-PriceNum $m.Groups[1].Value" ((1) ? "`n" : "")
+    ps .= "                $c = $m.Groups[2].Value.ToUpper().Replace('ZŁ','zł')" ((1) ? "`n" : "")
+    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }" ((1) ? "`n" : "")
+    ps .= "            } catch {}" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $curPat + '\s*' + $numPat)) {" ((1) ? "`n" : "")
+    ps .= "            try {" ((1) ? "`n" : "")
+    ps .= "                $v = Convert-PriceNum $m.Groups[2].Value" ((1) ? "`n" : "")
+    ps .= "                $c = $m.Groups[1].Value.ToUpper().Replace('ZŁ','zł')" ((1) ? "`n" : "")
+    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }" ((1) ? "`n" : "")
+    ps .= "            } catch {}" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if ($hits.Count -gt 0) {" ((1) ? "`n" : "")
+    ps .= "            $best = $hits | Sort-Object idx | Select-Object -Last 1" ((1) ? "`n" : "")
+    ps .= "            return @{ val=$best.val; cur=$best.cur; curIso=$best.curIso }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    return $null" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "if (-not $Jobs.visible) {" ((1) ? "`n" : "")
+    ps .= "    $uaStr = ''" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        $bVer = Send-CDP 'Browser.getVersion' @{} 4000" ((1) ? "`n" : "")
+    ps .= "        if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "    if ($uaStr) {" ((1) ? "`n" : "")
+    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "    } else {" ((1) ? "`n" : "")
+    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsHelpers = @'" ((1) ? "`n" : "")
+    ps .= "function pcfAllRoots(){" ((1) ? "`n" : "")
+    ps .= "  var roots=[document], seen=new Set([document]);" ((1) ? "`n" : "")
+    ps .= "  function walk(r){" ((1) ? "`n" : "")
+    ps .= "    var els=[]; try{ els=r.querySelectorAll(`"*`"); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "    for(var el of els){" ((1) ? "`n" : "")
+    ps .= "      if(el.shadowRoot && !seen.has(el.shadowRoot)){ seen.add(el.shadowRoot); roots.push(el.shadowRoot); walk(el.shadowRoot); }" ((1) ? "`n" : "")
+    ps .= "      if(el.tagName===`"IFRAME`"){" ((1) ? "`n" : "")
+    ps .= "        try{" ((1) ? "`n" : "")
+    ps .= "          var idoc=el.contentDocument;" ((1) ? "`n" : "")
+    ps .= "          if(idoc && !seen.has(idoc)){ seen.add(idoc); roots.push(idoc); walk(idoc); }" ((1) ? "`n" : "")
+    ps .= "        }catch(e){}" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  walk(document);" ((1) ? "`n" : "")
+    ps .= "  return roots;" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "function pcfQAll(sel){" ((1) ? "`n" : "")
+    ps .= "  var out=[];" ((1) ? "`n" : "")
+    ps .= "  for(var r of pcfAllRoots()){" ((1) ? "`n" : "")
+    ps .= "    try{ for(var el of r.querySelectorAll(sel)) out.push(el); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return out;" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsCookies = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var words=[`"akceptuję wszystkie`",`"akceptuję wszystko`",`"akceptuj wszystkie`",`"akceptuj wszystko`",`"zaakceptuj wszystkie`",`"zaakceptuj wszystko`",`"zaakceptuj zgody`",`"akceptuj zgody`",`"akceptuję zgody`",`"zaakceptuj i zamknij`",`"akceptuj i zamknij`",`"akceptuję pliki`",`"akceptuj i przejdź`",`"akceptuję i przechodzę`",`"wyrażam zgodę`",`"zgadzam si`",`"accept all`",`"allow all`",`"i agree`",`"w porządku`",`"ok, rozumiem`",`"przejdź do serwisu`"];" ((1) ? "`n" : "")
+    ps .= "  var exact=[`"zgoda`",`"akceptuję`",`"akceptuj`",`"zaakceptuj`",`"allow`",`"accept`",`"ok`"];" ((1) ? "`n" : "")
+    ps .= "  var direct=pcfQAll(`"#onetrust-accept-btn-handler,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,[data-testid*=uc-accept-all i],[data-testid*=cookie-accept i],[data-testid*=accept-all i],[data-testid*=consent-accept i],[id*=accept-cookies i],[data-qa*=cookie-accept i],[data-testid*=rodo-accept i]`");" ((1) ? "`n" : "")
+    ps .= "  for(var o of direct){ var r=o.getBoundingClientRect(); if(r.width>15&&r.height>12){ try{o.click(); return true;}catch(e){} } }" ((1) ? "`n" : "")
+    ps .= "  var dlgBtns=pcfQAll(`"[role=dialog] button,[aria-modal=true] button,[class*=cookie i] button,[id*=cookie i] button,[class*=consent i] button,[id*=consent i] button,[class*=rodo i] button,[id*=rodo i] button,[class*=gdpr i] button,[class*=privacy i] button`");" ((1) ? "`n" : "")
+    ps .= "  for(var db of dlgBtns){" ((1) ? "`n" : "")
+    ps .= "    var dr=db.getBoundingClientRect(); if(dr.width<20||dr.height<15) continue;" ((1) ? "`n" : "")
+    ps .= "    var dt=(db.innerText||db.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(!dt||dt.length>60) continue;" ((1) ? "`n" : "")
+    ps .= "    if(exact.includes(dt)||words.some(w=>dt.includes(w))){ try{db.click(); return true;}catch(e){} }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<20||r.height<15) continue;" ((1) ? "`n" : "")
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(!t||t.length>60) continue;" ((1) ? "`n" : "")
+    ps .= "    if(words.some(w=>t.includes(w))||(t===`"zgoda`"&&r.width>60&&r.height>28)){ try{b.click(); return true;}catch(e){} }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsCaptcha = @'" ((1) ? "`n" : "")
+    ps .= "(function(){" ((1) ? "`n" : "")
+    ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2200):`"`")).toLowerCase();" ((1) ? "`n" : "")
+    ps .= "  return /(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jeste|nie jeste.*robotem|potwierdź,? że jesteś człowiekiem|sprawdzamy przeglądarkę|hcaptcha|recaptcha|access denied|datadome|perimeterx|cloudflare)/.test(t);" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsFindProd = @'" ((1) ? "`n" : "")
+    ps .= "(function(){" ((1) ? "`n" : "")
+    ps .= "  var bad=/(login|register|konto|cart|koszyk|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$)/i;" ((1) ? "`n" : "")
+    ps .= "  var good=/(\/p\/|\/produkt|\/product|\/item|\/oferta|\/t\/|\.html|\d{4,})/i;" ((1) ? "`n" : "")
+    ps .= "  var as=Array.from(document.querySelectorAll(`"a[href]`"));" ((1) ? "`n" : "")
+    ps .= "  for(var a of as){" ((1) ? "`n" : "")
+    ps .= "    var r=a.getBoundingClientRect(); if(r.width<60||r.height<40) continue;" ((1) ? "`n" : "")
+    ps .= "    var h=a.getAttribute(`"href`")||`"`"; if(!h||h.startsWith(`"#`")||h.startsWith(`"javascript:`")||bad.test(h)) continue;" ((1) ? "`n" : "")
+    ps .= "    if(a.querySelector(`"img`")&&(good.test(h)||r.height>=130)) return a.href;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var a of as){" ((1) ? "`n" : "")
+    ps .= "    var h=a.getAttribute(`"href`")||`"`";" ((1) ? "`n" : "")
+    ps .= "    if(h&&good.test(h)&&!bad.test(h)) return a.href;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return `"`";" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsAddCart = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  for(var s of pcfQAll(`"select[name*=size i],select[name*=rozmiar i],select[id*=size i],select[name*=variant i]`")){" ((1) ? "`n" : "")
+    ps .= "    if(s.options&&s.options.length>1){" ((1) ? "`n" : "")
+    ps .= "      for(var oi=1;oi<s.options.length;oi++){" ((1) ? "`n" : "")
+    ps .= "        if(!s.options[oi].disabled){ s.selectedIndex=oi; s.dispatchEvent(new Event(`"change`",{bubbles:true})); break; }" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      break;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var szCands=pcfQAll(`"[class*=size i] button:not([disabled]),[class*=rozmiar i] button:not([disabled]),[data-testid*=size i] button:not([disabled]),label[for*=size i],input[name*=size i]:not([disabled])`");" ((1) ? "`n" : "")
+    ps .= "  for(var sz of szCands){" ((1) ? "`n" : "")
+    ps .= "    var st=((sz.innerText||sz.getAttribute(`"aria-label`")||`"`").toLowerCase());" ((1) ? "`n" : "")
+    ps .= "    if(/(guide|tabela|chart|jak dobra|poradnik|info)/.test(st)) continue;" ((1) ? "`n" : "")
+    ps .= "    var sr=sz.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "    if(sr.width>14&&sr.height>14&&sz.getAttribute(`"aria-disabled`")!==`"true`"){ try{sz.click(); break;}catch(e){} }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  var skipCartNav=/(przejdź|zobacz|idź|twój|pokaż|otwórz|go to|view|open|show|usuń|wyczyść)/i;" ((1) ? "`n" : "")
+    ps .= "  var words=[`"dodaj do koszyka`",`"włóż do koszyka`",`"wrzuć do koszyka`",`"dodaj do torby`",`"add to cart`",`"add to bag`",`"add to basket`",`"add to trolley`"];" ((1) ? "`n" : "")
+    ps .= "  for(var b of pcfQAll(`"button,input[type=submit],[role=button],[data-testid*=add-to-cart i],[data-testid*=add-to-bag i],[data-qa*=add-to-cart i]`")){" ((1) ? "`n" : "")
+    ps .= "    if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<30||r.height<18) continue;" ((1) ? "`n" : "")
+    ps .= "    var t=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim());" ((1) ? "`n" : "")
+    ps .= "    if(!t||skipCartNav.test(t)) continue;" ((1) ? "`n" : "")
+    ps .= "    if(words.some(w=>t.includes(w))||t===`"do koszyka`"){ b.scrollIntoView({block:`"center`",behavior:`"instant`"}); b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsGoCart = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var exactWords=[`"przejdź do koszyka`",`"zobacz koszyk`",`"pokaż koszyk`",`"otwórz koszyk`",`"idź do koszyka`",`"do koszyka`",`"koszyk`",`"view cart`",`"view bag`",`"show cart`",`"show bag`",`"go to cart`",`"go to bag`",`"checkout`"];" ((1) ? "`n" : "")
+    ps .= "  for(var e of pcfQAll(`"a[href],button,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "    var r=e.getBoundingClientRect(); if(r.width<16||r.height<16) continue;" ((1) ? "`n" : "")
+    ps .= "    var h=(e.getAttribute(`"href`")||`"`").toLowerCase();" ((1) ? "`n" : "")
+    ps .= "    var hp=h.split(`"?`")[0].split(`"#`")[0].replace(/\/+$/,`"`");" ((1) ? "`n" : "")
+    ps .= "    var t=(e.innerText||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
+    ps .= "    if(t.includes(`"dodaj do koszyka`")||t.includes(`"wrzuć do koszyka`")||t.includes(`"włóż do koszyka`")||t.includes(`"add to cart`")) continue;" ((1) ? "`n" : "")
+    ps .= "    var tn=t.replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(tn.includes(`"przejdź do koszyka`")||tn.includes(`"zobacz koszyk`")||tn.includes(`"pokaż koszyk`")||tn.includes(`"otwórz koszyk`")||tn.includes(`"idź do koszyka`")||tn.includes(`"view cart`")||tn.includes(`"view bag`")||tn.includes(`"show cart`")||tn.includes(`"show bag`")||exactWords.includes(tn)||hp.endsWith(`"/koszyk`")||hp.endsWith(`"/cart`")||hp.endsWith(`"/basket`")||hp.endsWith(`"/bag`")){" ((1) ? "`n" : "")
+    ps .= "      e.click(); return true;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsIsCartEmpty = @'" ((1) ? "`n" : "")
+    ps .= "(function(){" ((1) ? "`n" : "")
+    ps .= "  var t=(document.body?document.body.innerText:`"`").toLowerCase();" ((1) ? "`n" : "")
+    ps .= "  return /(twój koszyk jest pusty|koszyk jest pusty|brak produktów w koszyku|your cart is empty|your bag is empty|shopping bag is empty)/.test(t);" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsIncQty = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  for(var b of pcfQAll(`"button`")){" ((1) ? "`n" : "")
+    ps .= "    if(b.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<10||r.height<10) continue;" ((1) ? "`n" : "")
+    ps .= "    var t=(b.innerText||`"`").trim();" ((1) ? "`n" : "")
+    ps .= "    var al=(b.getAttribute(`"aria-label`")||`"`").toLowerCase();" ((1) ? "`n" : "")
+    ps .= "    if(t===`"+`"||al.includes(`"zwiększ`")||al.includes(`"increase`")||al.includes(`"plus`")){ b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var sel of pcfQAll(`"select`")){" ((1) ? "`n" : "")
+    ps .= "    if(sel.disabled||!sel.options||sel.options.length<2) continue;" ((1) ? "`n" : "")
+    ps .= "    var r=sel.getBoundingClientRect(); if(r.width<24||r.height<18) continue;" ((1) ? "`n" : "")
+    ps .= "    var meta=((sel.name||`"`")+`" `"+(sel.id||`"`")+`" `"+(sel.getAttribute(`"aria-label`")||`"`")).toLowerCase();" ((1) ? "`n" : "")
+    ps .= "    var allNum=true;" ((1) ? "`n" : "")
+    ps .= "    for(var i=0;i<Math.min(sel.options.length,5);i++){" ((1) ? "`n" : "")
+    ps .= "      if(!/^\d{1,2}(\s*szt\.?|\s*pcs\.?)?$/i.test((sel.options[i].text||sel.options[i].value||`"`").trim())){ allNum=false; break; }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if(allNum||meta.includes(`"qty`")||meta.includes(`"quant`")||meta.includes(`"ilosc`")||meta.includes(`"ilość`")||meta.includes(`"count`")){" ((1) ? "`n" : "")
+    ps .= "      if(sel.selectedIndex+1<sel.options.length){" ((1) ? "`n" : "")
+    ps .= "        sel.selectedIndex=sel.selectedIndex+1;" ((1) ? "`n" : "")
+    ps .= "        sel.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "        sel.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "        return true;" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsRemoveCpn = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var words=[`"usuń kod`",`"usuń rabat`",`"usuń kupon`",`"remove code`",`"remove coupon`",`"remove promo`",`"remove discount`"];" ((1) ? "`n" : "")
+    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
+    ps .= "    if(words.some(w=>t.includes(w))){ b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var b of pcfQAll(`"[class*=coupon i] button,[class*=promo i] button,[class*=discount i] button,[class*=voucher i] button,[class*=rabat i] button,[class*=kod i] button,[class*=chip i] button,[data-testid*=coupon i] button,[data-testid*=promo i] button`")){" ((1) ? "`n" : "")
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||b.getAttribute(`"title`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
+    ps .= "    if(t===`"×`"||t===`"x`"||t.includes(`"usuń`")||t.includes(`"usun`")||t.includes(`"remove`")||t.includes(`"delete`")||t.includes(`"clear`")||t.includes(`"wyczyść`")){ b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var el of pcfQAll(`"div,li,tr,section,p,span`")){" ((1) ? "`n" : "")
+    ps .= "    var tx=(el.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(tx.length>140||!/(uwzględnion\w+\s+(kupon|kod|rabat)|zastosowan\w+\s+(kod|kupon)|aktywny\s+kod|applied\s+(coupon|code))/.test(tx)) continue;" ((1) ? "`n" : "")
+    ps .= "    var row=el;" ((1) ? "`n" : "")
+    ps .= "    for(var l=0;l<2&&row;l++){" ((1) ? "`n" : "")
+    ps .= "      for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "        var rt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
+    ps .= "        if(rt===`"usuń`"||rt===`"usun`"||rt===`"remove`"||rt===`"×`"||rt===`"x`"){ rb.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      row=row.parentElement;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsSearchFocus = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=znajdź i],input[placeholder*=search i],input[aria-label*=szuk i],input[aria-label*=search i],input[data-testid*=search i]`").find(el=>{" ((1) ? "`n" : "")
+    ps .= "    if(el.disabled||el.readOnly) return false;" ((1) ? "`n" : "")
+    ps .= "    var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "    return r.width>40&&r.height>14;" ((1) ? "`n" : "")
+    ps .= "  });" ((1) ? "`n" : "")
+    ps .= "  if(!s) return false;" ((1) ? "`n" : "")
+    ps .= "  s.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
+    ps .= "  s.click();" ((1) ? "`n" : "")
+    ps .= "  s.focus();" ((1) ? "`n" : "")
+    ps .= "  try{ s.select(); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "  return true;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsSearchSubmit = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var s=document.activeElement;" ((1) ? "`n" : "")
+    ps .= "  if(!s||s.tagName!==`"INPUT`"){" ((1) ? "`n" : "")
+    ps .= "    s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=search i]`").find(el=>{var r=el.getBoundingClientRect(); return r.width>40&&r.height>14;});" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  if(!s) return false;" ((1) ? "`n" : "")
+    ps .= "  var cur=s.parentElement;" ((1) ? "`n" : "")
+    ps .= "  for(var lvl=0; lvl<3 && cur; lvl++){" ((1) ? "`n" : "")
+    ps .= "    for(var b of cur.querySelectorAll(`"button[type=submit],button[aria-label*=szuk i],button[aria-label*=search i],button[data-testid*=search i]`")){" ((1) ? "`n" : "")
+    ps .= "      if(b.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "      var br=b.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "      if(br.width>14&&br.height>14){ b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    cur=cur.parentElement;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsFindInpCore = @'" ((1) ? "`n" : "")
+    ps .= "  var excl=/(postal|zip|poczt|sms|otp|2fa|pin|verify|weryf|blik|cvv|cvc|card|karta|email|mail|pass|hasl|phone|tel|search|szukaj|szukasz|login|user|nip|regon)/i;" ((1) ? "`n" : "")
+    ps .= "  var sels=`"input[name=reductions],input[name=discount_name],input[name=coupon_code],input#coupon_code,input[name*=promocode i],input[name*=rebate i],input[name*=discount_code i],.wc-block-components-totals-coupon__input input,input[name*=coupon i],input[name*=promo i],input[name*=voucher i],input[name*=discount i],input[name*=rabat i],input[name*=kod i],input[id*=coupon i],input[id*=promo i],input[id*=voucher i],input[id*=discount i],input[id*=rabat i],input[id*=kod i],input[placeholder*=kod i],input[placeholder*=kupon i],input[placeholder*=rabat i],input[placeholder*=promo i],input[placeholder*=coupon i],input[placeholder*=voucher i],input[placeholder*=discount i],input[aria-label*=kod i],input[aria-label*=kupon i],input[aria-label*=promo i],input[aria-label*=coupon i],input[aria-label*=discount i],input[data-testid*=coupon i],input[data-testid*=promo i],input[data-testid*=voucher i],input[data-testid*=code i],input[placeholder*=bon i],input[placeholder*=zniżk i],input[name=code],input[id=code]`";" ((1) ? "`n" : "")
+    ps .= "  function pcfFindCouponInput(){" ((1) ? "`n" : "")
+    ps .= "    for(var el of pcfQAll(sels)){" ((1) ? "`n" : "")
+    ps .= "      if(el.disabled||el.readOnly) continue;" ((1) ? "`n" : "")
+    ps .= "      var tp=(el.type||`"text`").toLowerCase();" ((1) ? "`n" : "")
+    ps .= "      if(tp===`"hidden`"||tp===`"checkbox`"||tp===`"radio`"||tp===`"submit`"||tp===`"button`"||tp===`"email`"||tp===`"password`"||tp===`"tel`") continue;" ((1) ? "`n" : "")
+    ps .= "      var meta=((el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));" ((1) ? "`n" : "")
+    ps .= "      if(excl.test(meta)) continue;" ((1) ? "`n" : "")
+    ps .= "      var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "      if(r.width>35&&r.height>14) return el;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    return null;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  function pcfClickApplyFor(inp){" ((1) ? "`n" : "")
+    ps .= "    var bad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|kasa|do\s+kasy|przejdź\s+dalej|kontynuuj|checkout|place\s+order|pay\s+now|buy\s+now|do\s+koszyka|to\s+cart|to\s+bag|usuń|usun|wyczyść|remove|delete|cancel|anuluj)/i;" ((1) ? "`n" : "")
+    ps .= "    var good=/(?:^|[\s.,:;!?()\[\]-])(zastosuj|aktywuj|użyj|uzyj|dodaj|zatwierdź|zatwierdz|sprawdź|sprawdz|ok|apply|redeem|przelicz)(?:$|[\s.,:;!?()\[\]-])/i;" ((1) ? "`n" : "")
+    ps .= "    function tryClickBtns(list){" ((1) ? "`n" : "")
+    ps .= "      for(var b of list){" ((1) ? "`n" : "")
+    ps .= "        if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
+    ps .= "        var r=b.getBoundingClientRect(); if(r.width<16||r.height<14) continue;" ((1) ? "`n" : "")
+    ps .= "        var l=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").trim());" ((1) ? "`n" : "")
+    ps .= "        if(!l||l.length>35||bad.test(l)) continue;" ((1) ? "`n" : "")
+    ps .= "        if(good.test(l)){ b.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      return false;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    var cur=inp.parentElement;" ((1) ? "`n" : "")
+    ps .= "    for(var lvl=0; lvl<4 && cur; lvl++){" ((1) ? "`n" : "")
+    ps .= "      if(tryClickBtns(cur.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;" ((1) ? "`n" : "")
+    ps .= "      cur=cur.parentElement;" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    if(inp.form && tryClickBtns(inp.form.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;" ((1) ? "`n" : "")
+    ps .= "    var goodSubmit=/^(?:→|>|»|\+|✓|ok)?$/i;" ((1) ? "`n" : "")
+    ps .= "    var fScope=inp.form||inp.parentElement;" ((1) ? "`n" : "")
+    ps .= "    if(fScope){" ((1) ? "`n" : "")
+    ps .= "      for(var sb of fScope.querySelectorAll(`"button[type=submit],input[type=submit]`")){" ((1) ? "`n" : "")
+    ps .= "        if(sb.disabled||sb.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
+    ps .= "        var sr=sb.getBoundingClientRect(); if(sr.width<16||sr.height<14) continue;" ((1) ? "`n" : "")
+    ps .= "        var sl=(sb.innerText||sb.value||sb.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
+    ps .= "        if(bad.test(sl)) continue;" ((1) ? "`n" : "")
+    ps .= "        if(goodSubmit.test(sl)||good.test(sl)){ sb.click(); return true; }" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "    var ir=inp.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "    var near=pcfQAll(`"button,input[type=submit]`").filter(b=>{" ((1) ? "`n" : "")
+    ps .= "      var br=b.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "      return Math.abs(br.top-ir.top)<110 && Math.abs(br.left-ir.right)<260;" ((1) ? "`n" : "")
+    ps .= "    });" ((1) ? "`n" : "")
+    ps .= "    return tryClickBtns(near);" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsExpandCoupon = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
+    ps .= "  if(pcfFindCouponInput()) return `"HAS_INPUT`";" ((1) ? "`n" : "")
+    ps .= "  var tw=[`"kody i kupony`",`"kod i kupon`",`"mam kod`",`"masz kod`",`"posiadam kod`",`"kod rabatowy`",`"kod promocyjny`",`"kod zniżkowy`",`"kody rabatowe`",`"dodaj kod`",`"dodaj kupon`",`"wpisz kod`",`"wprowadź kod`",`"użyj kodu`",`"użyj kuponu`",`"aktywuj kod`",`"kupon rabatowy`",`"bon rabatowy`",`"kody rabatowe i karty`",`"promo code`",`"discount code`",`"coupon code`",`"add promo`",`"add coupon`",`"have a promo`",`"have a code`",`"enter promo`",`"enter code`",`"voucher code`"];" ((1) ? "`n" : "")
+    ps .= "  var payNo=/(zamów|zamow|zapłać|zaplac|kupuj|płatno|platno|dostaw|delivery|checkout|place order|pay now|kasa|premium)/i;" ((1) ? "`n" : "")
+    ps .= "  var addBtnRe=/^(dodaj|wpisz|użyj|rozwiń|aktywuj|add|apply|enter|\+)$/i;" ((1) ? "`n" : "")
+    ps .= "  var allBtns=pcfQAll(`"button,summary,[role=button],a,span[role=button],div[tabindex],input[type=checkbox],label`");" ((1) ? "`n" : "")
+    ps .= "  for(var t of allBtns){" ((1) ? "`n" : "")
+    ps .= "    if(t.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "    var r=t.getBoundingClientRect(); if(r.width<14||r.height<12) continue;" ((1) ? "`n" : "")
+    ps .= "    var tx=(t.innerText||t.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(!tx||tx.length>80||payNo.test(tx)) continue;" ((1) ? "`n" : "")
+    ps .= "    if(tw.some(w=>tx.includes(w))){" ((1) ? "`n" : "")
+    ps .= "      if(t.tagName===`"BUTTON`"||t.tagName===`"SUMMARY`"||t.getAttribute(`"role`")===`"button`"||t.tagName===`"A`"||t.type===`"checkbox`"){" ((1) ? "`n" : "")
+    ps .= "        try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      var p=t.parentElement;" ((1) ? "`n" : "")
+    ps .= "      for(var lvl=0; lvl<3 && p; lvl++){" ((1) ? "`n" : "")
+    ps .= "        for(var ab of p.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "          if(ab===t||ab.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "          var abr=ab.getBoundingClientRect(); if(abr.width<14||abr.height<12) continue;" ((1) ? "`n" : "")
+    ps .= "          var abt=(ab.innerText||ab.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
+    ps .= "          if(abt&&!payNo.test(abt)&&addBtnRe.test(abt)){" ((1) ? "`n" : "")
+    ps .= "            try{ ab.scrollIntoView({block:`"center`",behavior:`"instant`"}); ab.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
+    ps .= "          }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        p=p.parentElement;" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  for(var h of pcfQAll(`"div,span,p,h2,h3,h4`")){" ((1) ? "`n" : "")
+    ps .= "    var ht=(h.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(!ht||ht.length>42||payNo.test(ht)) continue;" ((1) ? "`n" : "")
+    ps .= "    if(h.children.length>2) continue;" ((1) ? "`n" : "")
+    ps .= "    if(/^(kody i kupony|kod rabatowy|kod promocyjny|kupon rabatowy|masz kod.*|posiadam kod.*|kody rabatowe.*)$/i.test(ht)){" ((1) ? "`n" : "")
+    ps .= "      var row=h.parentElement;" ((1) ? "`n" : "")
+    ps .= "      for(var rl=0; rl<3 && row; rl++){" ((1) ? "`n" : "")
+    ps .= "        for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "          if(rb.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "          var rbr=rb.getBoundingClientRect(); if(rbr.width<14||rbr.height<12) continue;" ((1) ? "`n" : "")
+    ps .= "          var rbt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
+    ps .= "          if(rbt&&!payNo.test(rbt)&&addBtnRe.test(rbt)){" ((1) ? "`n" : "")
+    ps .= "            try{ rb.scrollIntoView({block:`"center`",behavior:`"instant`"}); rb.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
+    ps .= "          }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        row=row.parentElement;" ((1) ? "`n" : "")
+    ps .= "      }" ((1) ? "`n" : "")
+    ps .= "      try{ h.scrollIntoView({block:`"center`",behavior:`"instant`"}); h.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return `"NO_TOGGLE`";" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsPrepCouponInput = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
+    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
+    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
+    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
+    ps .= "  inp.click();" ((1) ? "`n" : "")
+    ps .= "  inp.focus();" ((1) ? "`n" : "")
+    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(`"`"); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "  try{ inp.select(); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "  return `"READY:`" + (inp.value||`"`").length;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsVerifyCouponVal = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
+    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
+    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
+    ps .= "  return inp.value||`"`";" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsApplyTpl = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
+    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
+    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
+    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
+    ps .= "  inp.focus();" ((1) ? "`n" : "")
+    ps .= "  var prev=inp.value;" ((1) ? "`n" : "")
+    ps .= "  var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;" ((1) ? "`n" : "")
+    ps .= "  set.call(inp,`"__CODE__`");" ((1) ? "`n" : "")
+    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(prev); }catch(e){}" ((1) ? "`n" : "")
+    ps .= "  inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "  inp.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "  inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "  if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }" ((1) ? "`n" : "")
+    ps .= "  if(!pcfClickApplyFor(inp)){" ((1) ? "`n" : "")
+    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keydown`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return `"APPLIED`";" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsClickApplyOnly = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
+    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
+    ps .= "  if(!inp) return false;" ((1) ? "`n" : "")
+    ps .= "  return pcfClickApplyFor(inp);" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsDumpInteractive = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;" ((1) ? "`n" : "")
+    ps .= "  var items=[], idx=0;" ((1) ? "`n" : "")
+    ps .= "  for(var el of pcfQAll(`"input,button,summary,label,[role=button],div[tabindex],span[role=button]`")){" ((1) ? "`n" : "")
+    ps .= "    if(el.disabled) continue;" ((1) ? "`n" : "")
+    ps .= "    var tp=(el.type||`"`").toLowerCase();" ((1) ? "`n" : "")
+    ps .= "    if(tp===`"hidden`"||tp===`"password`"||tp===`"email`") continue;" ((1) ? "`n" : "")
+    ps .= "    var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
+    ps .= "    if(r.width<14||r.height<12) continue;" ((1) ? "`n" : "")
+    ps .= "    var tx=(el.innerText||el.value||`"`").replace(/\s+/g,`" `").trim().slice(0,65);" ((1) ? "`n" : "")
+    ps .= "    var meta=(tx+`" `"+(el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));" ((1) ? "`n" : "")
+    ps .= "    if(payBad.test(meta)) continue;" ((1) ? "`n" : "")
+    ps .= "    if(!tx && el.tagName!==`"INPUT`") continue;" ((1) ? "`n" : "")
+    ps .= "    el.setAttribute(`"data-pcf-idx`", String(idx));" ((1) ? "`n" : "")
+    ps .= "    items.push({i:idx, tag:el.tagName.toLowerCase(), t:tp, txt:tx, ph:(el.placeholder||`"`").slice(0,50), nm:(el.name||`"`").slice(0,35), id:(el.id||`"`").slice(0,35), al:(el.getAttribute(`"aria-label`")||`"`").slice(0,50)});" ((1) ? "`n" : "")
+    ps .= "    idx++;" ((1) ? "`n" : "")
+    ps .= "    if(items.length>=70) break;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return JSON.stringify(items);" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsAiClickIdxTpl = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;" ((1) ? "`n" : "")
+    ps .= "  for(var el of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){" ((1) ? "`n" : "")
+    ps .= "    var l=(el.innerText||el.value||el.getAttribute(`"aria-label`")||`"`");" ((1) ? "`n" : "")
+    ps .= "    if(payBad.test(l)) return false;" ((1) ? "`n" : "")
+    ps .= "    el.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
+    ps .= "    el.click();" ((1) ? "`n" : "")
+    ps .= "    return true;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return false;" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsAiFillIdxTpl = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  for(var inp of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){" ((1) ? "`n" : "")
+    ps .= "    if(inp.tagName!==`"INPUT`") return `"NO_INPUT`";" ((1) ? "`n" : "")
+    ps .= "    inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
+    ps .= "    inp.focus();" ((1) ? "`n" : "")
+    ps .= "    var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;" ((1) ? "`n" : "")
+    ps .= "    set.call(inp,`"`");" ((1) ? "`n" : "")
+    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "    set.call(inp,`"__CODE__`");" ((1) ? "`n" : "")
+    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "    inp.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
+    ps .= "    if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }" ((1) ? "`n" : "")
+    ps .= "    return `"FILLED`";" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return `"NO_INPUT`";" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$JsAlerts = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
+    ps .= "  var out=[];" ((1) ? "`n" : "")
+    ps .= "  for(var el of pcfQAll(`"[role=alert],[aria-live],[class*=alert i],[class*=warning i],[class*=feedback i],[class*=invalid i],[class*=error i],[class*=notice i],[class*=message i],[class*=msg i],[class*=discount i],[class*=coupon i],[class*=voucher i],[class*=rabat i],[class*=toast i],[data-testid*=toast i],[data-testid*=alert i]`")){" ((1) ? "`n" : "")
+    ps .= "    var r=el.getBoundingClientRect(); if(r.width<10||r.height<8) continue;" ((1) ? "`n" : "")
+    ps .= "    var tx=(el.innerText||`"`").replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
+    ps .= "    if(tx.length>=4&&tx.length<=220&&out.indexOf(tx)===-1) out.push(tx);" ((1) ? "`n" : "")
+    ps .= "    if(out.length>=12) break;" ((1) ? "`n" : "")
+    ps .= "  }" ((1) ? "`n" : "")
+    ps .= "  return out.join(`" | `");" ((1) ? "`n" : "")
+    ps .= "})()" ((1) ? "`n" : "")
+    ps .= "'@" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "$CouponList = @($Jobs.coupons)" ((1) ? "`n" : "")
+    ps .= "$TotalCount = $CouponList.Count" ((1) ? "`n" : "")
+    ps .= "$ProdKey = ''" ((1) ? "`n" : "")
+    ps .= "$CartReady = $false" ((1) ? "`n" : "")
+    ps .= "$CartBaseUrl = ''" ((1) ? "`n" : "")
+    ps .= "$EmptyStrikes = 0" ((1) ? "`n" : "")
+    ps .= "$BlankBlocked = $false" ((1) ? "`n" : "")
+    ps .= "try {" ((1) ? "`n" : "")
+    ps .= "    foreach ($c in $CouponList) {" ((1) ? "`n" : "")
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "        $steps = New-Object System.Collections.Generic.List[string]" ((1) ? "`n" : "")
+    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Analiza warunków dla ' + $c.code + '...')" ((1) ? "`n" : "")
+    ps .= "        if ($c.requires_app) { $steps.Add('Uwaga: kod oznaczony jako do aplikacji mobilnej') }" ((1) ? "`n" : "")
+    ps .= "        $myProdKey = ([string]$c.category).Trim().ToLower() + '|' + ([string]$c.keyword).Trim().ToLower()" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        if ($BlankBlocked) {" ((1) ? "`n" : "")
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę lub blokadę botów — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "            continue" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if ($EmptyStrikes -ge 2 -and -not $CartReady) {" ((1) ? "`n" : "")
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie udało się automatycznie dodać produktu do koszyka — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "            continue" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if (-not $CartReady -or ($ProdKey -ne $myProdKey -and $myProdKey -ne '|')) {" ((1) ? "`n" : "")
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Otwieranie sklepu ' + $Jobs.store_url + '...')" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Page.navigate' @{ url = $Jobs.store_url } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Wait-PageReady 7500" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
+    ps .= "            Snap-Screen" ((1) ? "`n" : "")
+    ps .= "            $steps.Add('Otwarto ' + $Jobs.store_url)" ((1) ? "`n" : "")
+    ps .= "            $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
+    ps .= "            if ($homeLen -lt 20 -and -not (Eval-JS $JsCaptcha)) {" ((1) ? "`n" : "")
+    ps .= "                Start-Sleep -Milliseconds 1800" ((1) ? "`n" : "")
+    ps .= "                $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
+    ps .= "                if ($homeLen -lt 20) {" ((1) ? "`n" : "")
+    ps .= "                    $BlankBlocked = $true" ((1) ? "`n" : "")
+    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę (możliwa blokada botów) — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "                    continue" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
+    ps .= "                if ($Jobs.visible) {" ((1) ? "`n" : "")
+    ps .= "                    Set-Step $c.code $c.idx $TotalCount 'Wykryto CAPTCHA — rozwiąż w oknie przeglądarki (25s)...'" ((1) ? "`n" : "")
+    ps .= "                    for ($cw = 0; $cw -lt 17; $cw++) {" ((1) ? "`n" : "")
+    ps .= "                        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
+    ps .= "                        Start-Sleep -Milliseconds 1500" ((1) ? "`n" : "")
+    ps .= "                        if (-not (Eval-JS $JsCaptcha)) { break }" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "                if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
+    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
+    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Strona zablokowana przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "                    continue" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "            $kw = if ($c.keyword) { $c.keyword } else { $c.category }" ((1) ? "`n" : "")
+    ps .= "            if ($kw) {" ((1) ? "`n" : "")
+    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Wyszukiwanie w sklepie: ' + $kw)" ((1) ? "`n" : "")
+    ps .= "                $focusedSearch = [bool](Eval-JS $JsSearchFocus)" ((1) ? "`n" : "")
+    ps .= "                if ($focusedSearch) {" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Input.insertText' @{ text = $kw } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
+    ps .= "                    $subOk = [bool](Eval-JS $JsSearchSubmit)" ((1) ? "`n" : "")
+    ps .= "                    if (-not $subOk) {" ((1) ? "`n" : "")
+    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                    $steps.Add('Wyszukano w sklepie: ' + $kw)" ((1) ? "`n" : "")
+    ps .= "                    Wait-PageReady 6500" ((1) ? "`n" : "")
+    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
+    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Dodawanie produktu do koszyka...')" ((1) ? "`n" : "")
+    ps .= "            $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
+    ps .= "            if (-not $added) {" ((1) ? "`n" : "")
+    ps .= "                Start-Sleep -Milliseconds 350" ((1) ? "`n" : "")
+    ps .= "                $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if (-not $added) {" ((1) ? "`n" : "")
+    ps .= "                $prodUrl = Eval-JS $JsFindProd" ((1) ? "`n" : "")
+    ps .= "                if ($prodUrl) {" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Page.navigate' @{ url = $prodUrl } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Wait-PageReady 6500" ((1) ? "`n" : "")
+    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 500 }" ((1) ? "`n" : "")
+    ps .= "                    $steps.Add('Otwarto stronę produktu')" ((1) ? "`n" : "")
+    ps .= "                    $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
+    ps .= "                    if (-not $added) { Start-Sleep -Milliseconds 500; $added = Eval-JS $JsAddCart }" ((1) ? "`n" : "")
+    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if ($added) { $steps.Add('Dodano produkt do koszyka'); Start-Sleep -Milliseconds 1600 }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Przejście do koszyka...')" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsGoCart) {" ((1) ? "`n" : "")
+    ps .= "                Wait-PageReady 6000" ((1) ? "`n" : "")
+    ps .= "                $steps.Add('Przejście do koszyka')" ((1) ? "`n" : "")
+    ps .= "            } else {" ((1) ? "`n" : "")
+    ps .= "                $base = $Jobs.store_url.TrimEnd('/')" ((1) ? "`n" : "")
+    ps .= "                $cartPaths = if ($base -match '(?i)\.pl($|/)') { @('/koszyk', '/cart', '/checkout/cart', '/checkout', '/zamowienie') } else { @('/cart', '/bag', '/checkout/cart', '/checkout', '/basket') }" ((1) ? "`n" : "")
+    ps .= "                $openedCart = $false" ((1) ? "`n" : "")
+    ps .= "                foreach ($cp in $cartPaths) {" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Page.navigate' @{ url = ($base + $cp) } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Wait-PageReady 5500" ((1) ? "`n" : "")
+    ps .= "                    $curUrl = [string](Eval-JS 'location.href')" ((1) ? "`n" : "")
+    ps .= "                    $curTxtChk = [string](Eval-JS 'document.body?document.body.innerText.slice(0,1500):`"`"')" ((1) ? "`n" : "")
+    ps .= "                    if ($curTxtChk.Trim().Length -gt 120 -and ($curUrl -notmatch '(?i)(404|not-found|error)') -and ($curTxtChk -notmatch '(?i)(ta strona już nie istnieje|nie znaleziono strony|page not found|błąd 404)')) {" ((1) ? "`n" : "")
+    ps .= "                        $steps.Add('Otwarto koszyk (' + $cp + ')')" ((1) ? "`n" : "")
+    ps .= "                        $openedCart = $true" ((1) ? "`n" : "")
+    ps .= "                        break" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "                if (-not $openedCart) { $steps.Add('Próba otwarcia koszyka') }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }" ((1) ? "`n" : "")
+    ps .= "            for ($sp = 0; $sp -lt 10; $sp++) {" ((1) ? "`n" : "")
+    ps .= "                $spReady = [bool](Eval-JS 'Boolean(document.body && document.body.innerText.trim().length > 260 && document.querySelectorAll(`"button,a,input`").length > 8 && !/^(?:ładowanie|loading)/i.test(document.body.innerText.trim()))')" ((1) ? "`n" : "")
+    ps .= "                if ($spReady) { break }" ((1) ? "`n" : "")
+    ps .= "                Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
+    ps .= "            Snap-Screen" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
+    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk zablokowany przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "                continue" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsIsCartEmpty) {" ((1) ? "`n" : "")
+    ps .= "                $EmptyStrikes++" ((1) ? "`n" : "")
+    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk sklepu pozostał pusty (nie udało się automatycznie dodać produktu — np. wymagany wybór wariantu).' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "                continue" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            $ProdKey = $myProdKey" ((1) ? "`n" : "")
+    ps .= "            $CartReady = $true" ((1) ? "`n" : "")
+    ps .= "            $CartBaseUrl = [string](Eval-JS 'location.href')" ((1) ? "`n" : "")
+    ps .= "        } else {" ((1) ? "`n" : "")
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        if ($c.min_items -gt 1) {" ((1) ? "`n" : "")
+    ps .= "            for ($qIdx = 1; $qIdx -lt $c.min_items; $qIdx++) {" ((1) ? "`n" : "")
+    ps .= "                if (Eval-JS $JsIncQty) { Start-Sleep -Milliseconds 900 }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            $steps.Add('Zwiększono liczbę sztuk do min. ' + $c.min_items)" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if ($c.min_spend -gt 0) {" ((1) ? "`n" : "")
+    ps .= "            $bt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
+    ps .= "            $pt = Parse-Total $bt" ((1) ? "`n" : "")
+    ps .= "            if ($pt -and $pt.val -lt $c.min_spend) {" ((1) ? "`n" : "")
+    ps .= "                for ($k = 0; $k -lt 5; $k++) {" ((1) ? "`n" : "")
+    ps .= "                    if (-not (Eval-JS $JsIncQty)) { break }" ((1) ? "`n" : "")
+    ps .= "                    Start-Sleep -Milliseconds 1000" ((1) ? "`n" : "")
+    ps .= "                    $nt = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))" ((1) ? "`n" : "")
+    ps .= "                    if ($nt -and $nt.val -ge $c.min_spend) {" ((1) ? "`n" : "")
+    ps .= "                        $steps.Add('Osiągnięto min. kwotę (' + $nt.val + ' ' + $nt.cur + ')')" ((1) ? "`n" : "")
+    ps .= "                        break" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Testowanie kodu ' + $c.code + ' w koszyku...')" ((1) ? "`n" : "")
+    ps .= "        $expState = [string](Eval-JS $JsExpandCoupon)" ((1) ? "`n" : "")
+    ps .= "        if ($expState -eq 'NO_TOGGLE') {" ((1) ? "`n" : "")
+    ps .= "            for ($nw = 0; $nw -lt 6; $nw++) {" ((1) ? "`n" : "")
+    ps .= "                Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
+    ps .= "                $expState = [string](Eval-JS $JsExpandCoupon)" ((1) ? "`n" : "")
+    ps .= "                if ($expState -ne 'NO_TOGGLE') { break }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        if ($expState -eq 'EXPANDED') {" ((1) ? "`n" : "")
+    ps .= "            for ($ew = 0; $ew -lt 6; $ew++) {" ((1) ? "`n" : "")
+    ps .= "                Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
+    ps .= "                if ([string](Eval-JS $JsPrepCouponInput) -ne 'NO_INPUT') { break }" ((1) ? "`n" : "")
+    ps .= "                if ($ew -eq 2) { Eval-JS $JsExpandCoupon | Out-Null }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        $beforeTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
+    ps .= "        $beforeTot = Parse-Total $beforeTxt" ((1) ? "`n" : "")
+    ps .= "        $beforeAlerts = [string](Eval-JS $JsAlerts)" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        $codeJs = $c.code.Replace('\','\\').Replace('`"','\`"').Replace(`"``r`",'').Replace(`"``n`",'').Replace([string][char]0x2028,'').Replace([string][char]0x2029,'')" ((1) ? "`n" : "")
+    ps .= "        $prepState = [string](Eval-JS $JsPrepCouponInput)" ((1) ? "`n" : "")
+    ps .= "        $appState = 'NO_INPUT'" ((1) ? "`n" : "")
+    ps .= "        if ($prepState -like 'READY:*') {" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Start-Sleep -Milliseconds 150" ((1) ? "`n" : "")
+    ps .= "            Eval-JS '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));a.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));}})()' | Out-Null" ((1) ? "`n" : "")
+    ps .= "            Start-Sleep -Milliseconds 200" ((1) ? "`n" : "")
+    ps .= "            $typedVal = [string](Eval-JS $JsVerifyCouponVal)" ((1) ? "`n" : "")
+    ps .= "            if ($typedVal -ne $c.code) {" ((1) ? "`n" : "")
+    ps .= "                $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
+    ps .= "            } else {" ((1) ? "`n" : "")
+    ps .= "                $clickedNative = Eval-JS $JsClickApplyOnly" ((1) ? "`n" : "")
+    ps .= "                if (-not $clickedNative) {" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "                $appState = 'APPLIED'" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        # AI DOM FALLBACK: gdy standardowe selektory nie znalazły pola kodu w koszyku" ((1) ? "`n" : "")
+    ps .= "        if ($appState -ne 'APPLIED' -and $Jobs.ai -and $Jobs.ai.enabled -and -not (Test-Path -LiteralPath $StopFlag)) {" ((1) ? "`n" : "")
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI analizuje strukturę koszyka...')" ((1) ? "`n" : "")
+    ps .= "            $domDump = [string](Eval-JS $JsDumpInteractive)" ((1) ? "`n" : "")
+    ps .= "            if ($domDump -and $domDump.Length -gt 10) {" ((1) ? "`n" : "")
+    ps .= "                $aiSys = 'Jesteś asystentem DOM dla koszyka sklepu. Z podanej listy elementów wybierz indeksy (pole i) wyłącznie dla pola kodu rabatowego. NIGDY nie wybieraj przycisków płatności, zamówienia, logowania, wyszukiwarki ani kodu pocztowego. Zwróć wyłącznie JSON: {`"toggle_idx`":-1,`"input_idx`":-1,`"apply_idx`":-1}.'" ((1) ? "`n" : "")
+    ps .= "                $aiUi = Invoke-AiJson $aiSys ('Elementy DOM koszyka: ' + $domDump)" ((1) ? "`n" : "")
+    ps .= "                if ($aiUi) {" ((1) ? "`n" : "")
+    ps .= "                    $tIdx = if ($null -ne $aiUi.toggle_idx) { [int]$aiUi.toggle_idx } else { -1 }" ((1) ? "`n" : "")
+    ps .= "                    $iIdx = if ($null -ne $aiUi.input_idx) { [int]$aiUi.input_idx } else { -1 }" ((1) ? "`n" : "")
+    ps .= "                    $aIdx = if ($null -ne $aiUi.apply_idx) { [int]$aiUi.apply_idx } else { -1 }" ((1) ? "`n" : "")
+    ps .= "                    if ($tIdx -ge 0 -and $iIdx -lt 0) {" ((1) ? "`n" : "")
+    ps .= "                        if (Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$tIdx))) {" ((1) ? "`n" : "")
+    ps .= "                            Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
+    ps .= "                            $steps.Add('AI rozwinęło sekcję kodu rabatowego')" ((1) ? "`n" : "")
+    ps .= "                            $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                    if ($appState -ne 'APPLIED' -and $iIdx -ge 0) {" ((1) ? "`n" : "")
+    ps .= "                        $fillRes = [string](Eval-JS ($JsAiFillIdxTpl.Replace('__IDX__', [string]$iIdx).Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
+    ps .= "                        if ($fillRes -eq 'NEED_NATIVE_TYPE') {" ((1) ? "`n" : "")
+    ps .= "                            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                            Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
+    ps .= "                            $fillRes = 'FILLED'" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                        if ($fillRes -eq 'FILLED') {" ((1) ? "`n" : "")
+    ps .= "                            $didAiApply = $false" ((1) ? "`n" : "")
+    ps .= "                            if ($aIdx -ge 0) { $didAiApply = [bool](Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$aIdx))) }" ((1) ? "`n" : "")
+    ps .= "                            if (-not $didAiApply) {" ((1) ? "`n" : "")
+    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
+    ps .= "                            }" ((1) ? "`n" : "")
+    ps .= "                            $steps.Add('AI zlokalizowało pole kodu i zastosowało ' + $c.code)" ((1) ? "`n" : "")
+    ps .= "                            $appState = 'APPLIED'" ((1) ? "`n" : "")
+    ps .= "                        }" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        if ($appState -ne 'APPLIED') {" ((1) ? "`n" : "")
+    ps .= "            Snap-Screen" ((1) ? "`n" : "")
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie znaleziono pola na kod rabatowy w koszyku (sklep może wymagać logowania lub przejścia do kasy).' '' $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "            continue" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        $steps.Add('Wpisano kod ' + $c.code + ' w koszyku')" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        $afterTxt = ''" ((1) ? "`n" : "")
+    ps .= "        $afterTot = $null" ((1) ? "`n" : "")
+    ps .= "        $capturedAlerts = ''" ((1) ? "`n" : "")
+    ps .= "        for ($poll = 0; $poll -lt 16; $poll++) {" ((1) ? "`n" : "")
+    ps .= "            Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
+    ps .= "            $curAlerts = [string](Eval-JS $JsAlerts)" ((1) ? "`n" : "")
+    ps .= "            if ($curAlerts -and $curAlerts -ne $beforeAlerts) { $capturedAlerts = $curAlerts }" ((1) ? "`n" : "")
+    ps .= "            $curTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
+    ps .= "            $curTot = Parse-Total $curTxt" ((1) ? "`n" : "")
+    ps .= "            $afterTxt = $curTxt" ((1) ? "`n" : "")
+    ps .= "            $afterTot = $curTot" ((1) ? "`n" : "")
+    ps .= "            if ($beforeTot -and $curTot -and ($beforeTot.curIso -eq $curTot.curIso) -and $curTot.val -lt ($beforeTot.val - 0.01)) { break }" ((1) ? "`n" : "")
+    ps .= "            if ($poll -ge 3 -and $capturedAlerts -and ($capturedAlerts -notmatch '(?i)(ładowan|przeliczan|sprawdzan|loading|applying|please\s+wait)')) { break }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        Snap-Screen" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        $bSet = @{}" ((1) ? "`n" : "")
+    ps .= "        foreach ($ln in ($beforeTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s) { $bSet[$s] = $true } }" ((1) ? "`n" : "")
+    ps .= "        $newLines = @()" ((1) ? "`n" : "")
+    ps .= "        foreach ($ln in ($afterTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s -and -not $bSet.ContainsKey($s)) { $newLines += $s } }" ((1) ? "`n" : "")
+    ps .= "        $diff = (($newLines | Select-Object -First 18) -join ' | ')" ((1) ? "`n" : "")
+    ps .= "        if ($capturedAlerts) { $diff = ($capturedAlerts + ' | ' + $diff).Trim(' |') }" ((1) ? "`n" : "")
+    ps .= "" ((1) ? "`n" : "")
+    ps .= "        $st = 'invalid'" ((1) ? "`n" : "")
+    ps .= "        $msg = 'Kod nie obniżył kwoty koszyka ani nie wyświetlił potwierdzenia rabatu.'" ((1) ? "`n" : "")
+    ps .= "        $sav = ''" ((1) ? "`n" : "")
+    ps .= "        if ($beforeTot -and $afterTot -and ($beforeTot.curIso -eq $afterTot.curIso) -and $afterTot.val -lt ($beforeTot.val - 0.01)) {" ((1) ? "`n" : "")
+    ps .= "            $sv = $beforeTot.val - $afterTot.val" ((1) ? "`n" : "")
+    ps .= "            $pc = [Math]::Round(($sv / $beforeTot.val) * 100)" ((1) ? "`n" : "")
+    ps .= "            $cur = if ($afterTot.cur) { $afterTot.cur } else { $beforeTot.cur }" ((1) ? "`n" : "")
+    ps .= "            $st = 'valid'" ((1) ? "`n" : "")
+    ps .= "            $sav = ('-' + [string]::Format('{0:F2}', $sv) + ' ' + $cur + ' (-' + $pc + '%)')" ((1) ? "`n" : "")
+    ps .= "            $msg = ('DZIAŁA! Cena spadła z ' + [string]::Format('{0:F2}', $beforeTot.val) + ' ' + $cur + ' do ' + [string]::Format('{0:F2}', $afterTot.val) + ' ' + $cur + '.')" ((1) ? "`n" : "")
+    ps .= "        } else {" ((1) ? "`n" : "")
+    ps .= "            $aiJudged = $false" ((1) ? "`n" : "")
+    ps .= "            if ($Jobs.ai -and $Jobs.ai.enabled -and $diff.Length -ge 4 -and -not (Test-Path -LiteralPath $StopFlag)) {" ((1) ? "`n" : "")
+    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI ocenia odpowiedź koszyka...')" ((1) ? "`n" : "")
+    ps .= "                $bTotStr = if ($beforeTot) { ([string]$beforeTot.val + ' ' + $beforeTot.cur) } else { 'brak' }" ((1) ? "`n" : "")
+    ps .= "                $aTotStr = if ($afterTot) { ([string]$afterTot.val + ' ' + $afterTot.cur) } else { 'brak' }" ((1) ? "`n" : "")
+    ps .= "                $aiSysV = 'Oceniaj wynik wpisania kodu rabatowego w koszyku sklepu. Zwróć wyłącznie JSON: {`"status`":`"valid`"|`"invalid`"|`"condition_not_met`"|`"manual_needed`",`"savings`":`"krótki rabat lub pusty string`",`"message`":`"1 konkretne zdanie po polsku`"}. Ustaw valid TYLKO gdy sklep jednoznacznie potwierdził naliczenie rabatu, darmowej dostawy lub gratisu. Gdy brakuje kwoty minimalnej, logowania, aplikacji lub kategorii -> condition_not_met. Gdy kod odrzucony lub brak zmiany -> invalid.'" ((1) ? "`n" : "")
+    ps .= "                $aiUserV = ('Kod: ' + $c.code + `"``nSuma przed: `" + $bTotStr + `"``nSuma po: `" + $aTotStr + `"``nNowe komunikaty sklepu: `" + $diff.Substring(0, [Math]::Min(1400, $diff.Length)))" ((1) ? "`n" : "")
+    ps .= "                $vObj = Invoke-AiJson $aiSysV $aiUserV" ((1) ? "`n" : "")
+    ps .= "                if ($vObj -and $vObj.status -and @('valid','invalid','condition_not_met','manual_needed') -contains ([string]$vObj.status)) {" ((1) ? "`n" : "")
+    ps .= "                    $st = [string]$vObj.status" ((1) ? "`n" : "")
+    ps .= "                    if ($vObj.message) { $msg = [string]$vObj.message }" ((1) ? "`n" : "")
+    ps .= "                    if ($vObj.savings) { $sav = [string]$vObj.savings }" ((1) ? "`n" : "")
+    ps .= "                    $steps.Add('AI oceniło komunikat koszyka (' + $st + ')')" ((1) ? "`n" : "")
+    ps .= "                    $aiJudged = $true" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "            if (-not $aiJudged) {" ((1) ? "`n" : "")
+    ps .= "                if ($diff -match '(?i)(nie\s+rozpoznano\s+(?:tego\s+)?kodu|nie\s+aktywowano\s+kodu|sprawdź\s+poprawność\s+kodu|kod\s+(?:jest\s+)?(?:nieprawidłow|niepoprawn|nieaktywny|nieważny|wygasł)|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|błędny\s+kod|kod\s+nie\s+istnieje|kod\s+nie\s+działa|został\s+już\s+wykorzystany|limit\s+użyć\s+(?:został\s+)?wyczerpany|(?:invalid|expired|not\s+valid|not\s+found|already\s+used)\s*(?:promo|coupon|voucher|discount)?\s*code|kod\s+nie\s+został\s+(?:zastosowany|aktywowany|znaleziony))') {" ((1) ? "`n" : "")
+    ps .= "                    $st = 'invalid'" ((1) ? "`n" : "")
+    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
+    ps .= "                } elseif ($diff -match '(?i)(uwzględnion\w+\s+(?:kupon|kod|rabat)[^|]{0,60}|kupon\s+uwzględniony[^|]{0,60}|kod\s+(?:rabatowy\s+|promocyjny\s+)?(?:został\s+)?(?:zastosowany|aktywowany|dodany|przyjęty)|rabat\s+(?:został\s+)?(?:naliczony|dodany)|rabat\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|zniżka\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|kod\s+aktywny|twój\s+rabat|obniżono\s+cenę|zaoszczędzisz(?:\s+na\s+zamówieniu)?\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędzasz\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędność\s*:\s*\d+|(?:coupon|promo|voucher|discount)\s*(?:code\s+)?(?:applied|accepted|added|activated)|you\s+saved)' -and $diff -notmatch '(?i)(nie\s+rozpoznano|nie\s+aktywowano|nie\s+został|nieprawidłow|wygasł|invalid|expired|not\s+valid)') {" ((1) ? "`n" : "")
+    ps .= "                    $hitTxt = $Matches[0].Trim()" ((1) ? "`n" : "")
+    ps .= "                    $st = 'valid'" ((1) ? "`n" : "")
+    ps .= "                    $sav = 'Kod zastosowany'" ((1) ? "`n" : "")
+    ps .= "                    if ($diff -match '(?i)(-\s*\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {" ((1) ? "`n" : "")
+    ps .= "                        $sav = ($Matches[1] -replace '\s+',' ')" ((1) ? "`n" : "")
+    ps .= "                    } elseif ($diff -match '(?i)(?:zaoszczędzisz(?:\s+na\s+zamówieniu)?|oszczędzasz)\s+(\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {" ((1) ? "`n" : "")
+    ps .= "                        $sav = ('-' + ($Matches[1] -replace '\s+',' '))" ((1) ? "`n" : "")
+    ps .= "                    }" ((1) ? "`n" : "")
+    ps .= "                    $msg = ('DZIAŁA! Sklep potwierdził kod: ' + $hitTxt + $(if ($sav -ne 'Kod zastosowany') { ' (' + $sav + ')' } else { '' }))" ((1) ? "`n" : "")
+    ps .= "                } elseif ($diff -match '(?i)(minimaln\w+\s+(?:wartoś|kwot|zamówien)|minimum\s+(?:spend|order|amount)|brak\s+produktów\s+objętych|nie\s+obejmuje|wykluczon|nie\s+spełnia\s+warunk|nie\s+łączy\s+się|nie\s+dotyczy|tylko\s+dla|zaloguj\s+się|wymagane\s+logowan|log\s+in|sign\s+in|musi\s+wynosić|dodaj\s+jeszcze|wyłącznie\s+w\s+aplikacji|w\s+aplikacji|first\s+order|pierwsze\s+zamówienie)') {" ((1) ? "`n" : "")
+    ps .= "                    $st = 'condition_not_met'" ((1) ? "`n" : "")
+    ps .= "                    $msg = ('Warunek sklepu: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
+    ps .= "                } elseif ($diff -match '(?i)(nie\s+aktywowano|sprawdź\s+poprawność|nieprawidłow|niepoprawn|wygasł|nieaktywny|nie\s+istnieje|nie\s+działa|nieważny|już\s+wykorzystany|limit\s+użyć|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|nie\s+rozpoznano|invalid|expired|not\s+valid|not\s+found|already\s+used|błędny\s+kod|nie\s+znaleziono|kod\s+nie\s+został)') {" ((1) ? "`n" : "")
+    ps .= "                    $st = 'invalid'" ((1) ? "`n" : "")
+    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
+    ps .= "                }" ((1) ? "`n" : "")
+    ps .= "            }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "        Save-Res $c.idx $c.code $st $msg $sav $steps.ToArray()" ((1) ? "`n" : "")
+    ps .= "        if ($st -eq 'valid' -and $c.idx -lt $TotalCount) {" ((1) ? "`n" : "")
+    ps .= "            $remOk = [bool](Eval-JS $JsRemoveCpn)" ((1) ? "`n" : "")
+    ps .= "            if ($remOk) { Start-Sleep -Milliseconds 900 } else { $CartReady = $false }" ((1) ? "`n" : "")
+    ps .= "        }" ((1) ? "`n" : "")
+    ps .= "    }" ((1) ? "`n" : "")
+    ps .= "} finally {" ((1) ? "`n" : "")
+    ps .= "    try { $Ws.Dispose() } catch {}" ((1) ? "`n" : "")
+    ps .= "    try {" ((1) ? "`n" : "")
+    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }" ((1) ? "`n" : "")
+    ps .= "    } catch {}" ((1) ? "`n" : "")
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'ok'" ((1) ? "`n" : "")
+    ps .= "}" ((1) ? "`n" : "")
+    ps .= "" ((0) ? "`n" : "")
     return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
 }
 DekodujJsonString(raw) {
@@ -10610,13 +11084,8 @@ OdinstalujAplikacjeZGUI() {
 
     zapisanoPrzyWyjsciu := true
     appDir := EnvGet("LOCALAPPDATA") "\" APP_NAME
-    mojPid := ProcessExist()
-    ps := "try { Wait-Process -Id " mojPid " -Timeout 10 -ErrorAction SilentlyContinue } catch {}; Start-Sleep -Milliseconds 300; "
-    if DirExist(appDir)
-        ps .= "Remove-Item -LiteralPath '" StrReplace(appDir, "'", "''") "' -Recurse -Force -ErrorAction SilentlyContinue; "
-    enc := KodujBase64UTF16(ps)
-    if (enc != "") {
-        try Run('powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ' enc, , "Hide")
+    if DirExist(appDir) {
+        try Run(A_ComSpec ' /c "timeout /t 2 /nobreak >nul & rmdir /S /Q "' appDir '""', EnvGet("TEMP"), "Hide")
     }
 
     try okno.Hide()
@@ -11534,7 +12003,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             celExe := celKat "\" APP_NAME " " nowaWersja ".exe"
             if (nowyExe != "" && FileExist(nowyExe) && (zapisywalnyHost || nowyAhk = "" || !FileExist(nowyAhk))) {
                 ps .= "for ($i=0; $i -lt 8; $i++) { try { Copy-Item -LiteralPath " psQ(nowyExe) " -Destination " psQ(celExe) " -Force; break } catch { Start-Sleep -Milliseconds 350 } }; "
-                ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { attrib -h -s $cp 2>$null; Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
+                ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { [System.IO.File]::SetAttributes($cp, 'Normal'); Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
                 ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                 if (StrLower(celExe) != StrLower(hostExe))
                     ps .= "Remove-Item -LiteralPath " psQ(hostExe) " -Force -ErrorAction SilentlyContinue; "
@@ -11553,7 +12022,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                     try RunWait(cmdComp, , "Hide")
                     if FileExist(tempExe) {
                         ps .= "for ($i=0; $i -lt 8; $i++) { try { Copy-Item -LiteralPath " psQ(tempExe) " -Destination " psQ(celExe) " -Force; break } catch { Start-Sleep -Milliseconds 350 } }; "
-                        ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { attrib -h -s $cp 2>$null; Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
+                        ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { [System.IO.File]::SetAttributes($cp, 'Normal'); Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
                         ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                         if (StrLower(celExe) != StrLower(hostExe))
                             ps .= "Remove-Item -LiteralPath " psQ(hostExe) " -Force -ErrorAction SilentlyContinue; "
@@ -11566,9 +12035,9 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                     if (nowyAhk = "" || !FileExist(nowyAhk))
                         throw Error("Brak pliku .ahk do uruchomienia w trybie /script")
                     docAhk := celKat "\.pcf_core.ahk"
-                    ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { attrib -h -s " psQ(docAhk) " 2>$null }; "
+                    ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { [System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Normal') }; "
                     ps .= "Copy-Item -LiteralPath " psQ(nowyAhk) " -Destination " psQ(docAhk) " -Force; "
-                    ps .= "attrib +h " psQ(docAhk) " 2>$null; "
+                    ps .= "[System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Hidden'); "
                     ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                     celStartowy := hostExe
                     ps .= "$q = [char]34; Start-Process -FilePath " psQ(hostExe) " -ArgumentList ('/script ' + $q + " psQ(docAhk) " + $q + ' /reload'); "
@@ -11613,14 +12082,15 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             }
         }
         ps .= "Start-Sleep -Milliseconds 400; Remove-Item -LiteralPath " psQ(tempDir) " -Recurse -Force -ErrorAction SilentlyContinue"
-        encPs := KodujBase64UTF16(ps)
-        if (encPs = "")
-            throw Error("Nie udało się przygotować procesu aktualizacji")
+        updPsPath := tempDir "\apply_update.ps1"
+        fUpdPs := FileOpen(updPsPath, "w", "UTF-8")
+        fUpdPs.Write(ps)
+        fUpdPs.Close()
 
         ZatrzymajZadania()
         zapisanoPrzyWyjsciu := true
         ZapiszUstawienia()
-        Run('powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ' encPs, , "Hide")
+        Run('powershell.exe -NoProfile -WindowStyle Hidden -File "' updPsPath '"', , "Hide")
         ExitApp()
     } catch as err {
         try DirDelete(tempDir, true)

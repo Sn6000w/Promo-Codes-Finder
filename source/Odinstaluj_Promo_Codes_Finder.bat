@@ -1,21 +1,19 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Odinstalowywanie Promo Codes Finder 2.3.0
+title Odinstalowywanie Promo Codes Finder 2.3.5
 
 echo Zamykanie Promo Codes Finder...
-taskkill /F /FI "WINDOWTITLE eq Promo Codes Finder*" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { (($_.Name -match '^(Promo Codes Finder|AutoHotkey).*\.exe$' -and $_.CommandLine -match 'Promo Codes Finder|\.pcf_core\.ahk') -or ($_.CommandLine -match 'PCF_(?:Verify|Harvest)_')) -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+taskkill /FI "WINDOWTITLE eq Promo Codes Finder*" >nul 2>&1
+timeout /t 1 /nobreak >nul
 
 echo Usuwanie skrotow, plikow tymczasowych i wpisu autostartu...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$desk = [Environment]::GetFolderPath('Desktop') + '\Promo Codes Finder.lnk'; if (Test-Path -LiteralPath $desk) { Remove-Item -LiteralPath $desk -Force -ErrorAction SilentlyContinue }; " ^
-    "$dCore = [Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'; if (Test-Path -LiteralPath $dCore) { attrib -h -s $dCore 2>$null; Remove-Item -LiteralPath $dCore -Force -ErrorAction SilentlyContinue }; " ^
-    "$sm = [Environment]::GetFolderPath('Programs') + '\Promo Codes Finder'; if (Test-Path -LiteralPath $sm) { Remove-Item -LiteralPath $sm -Recurse -Force -ErrorAction SilentlyContinue }; " ^
-    "$st = [Environment]::GetFolderPath('Startup') + '\Promo_Codes_Finder.lnk'; if (Test-Path -LiteralPath $st) { Remove-Item -LiteralPath $st -Force -ErrorAction SilentlyContinue }; " ^
-    "Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'Promo_Codes_Finder_Update_*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; " ^
-    "Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'PCF_*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue" >nul 2>&1
+del /F /Q "%USERPROFILE%\Desktop\Promo Codes Finder.lnk" >nul 2>&1
+del /F /Q /A "%USERPROFILE%\Desktop\.pcf_core.ahk" >nul 2>&1
+del /F /Q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Promo_Codes_Finder.lnk" >nul 2>&1
+if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Promo Codes Finder" rmdir /S /Q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Promo Codes Finder" >nul 2>&1
+for /D %%D in ("%TEMP%\Promo_Codes_Finder_Update_*") do rmdir /S /Q "%%D" >nul 2>&1
+for /D %%D in ("%TEMP%\PCF_*") do rmdir /S /Q "%%D" >nul 2>&1
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Promo_Codes_Finder" /f >nul 2>&1
 
 echo Usuwanie ustawien z rejestru...

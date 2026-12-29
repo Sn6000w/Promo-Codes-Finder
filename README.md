@@ -4,7 +4,7 @@
 
 <br/><br/>
 
-<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.3.0" height="32"/></a>
+<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.3.5" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/windows.png" alt="Windows 10 / 11" height="32"/></a>
 <a href="https://www.autohotkey.com/"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/autohotkey.png" alt="AutoHotkey v2.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/releases.png" alt="GitHub Releases" height="32"/></a>
@@ -31,10 +31,10 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Jak działa silnik v2.3.0?
+## Jak działa silnik v2.3.5?
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.3.0" width="100%"/>
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.3.5" width="100%"/>
 </p>
 
 ## Co potrafi aplikacja?
@@ -100,7 +100,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 1. Zainstaluj **[AutoHotkey v2.0](https://www.autohotkey.com/)** (i opcjonalnie **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**).
 2. Rozpakuj paczkę i uruchom **`Zbuduj_EXE_i_Instalator.bat`** (automatycznie wykrywa `Ahk2Exe.exe`, `AutoHotkey64.exe` oraz lokalny plik `promo_codes_finder.ico`).
-3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.3.0.exe` oraz `Output\Promo_Codes_Finder_Setup_2.3.0.exe`.
+3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.3.5.exe` oraz `Output\Promo_Codes_Finder_Setup_2.3.5.exe`.
 
 </details>
 
@@ -113,8 +113,8 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików (bez `.ico`
 
 | Plik | Rola |
 | :--- | :--- |
-| `Promo Codes Finder 2.3.0.ahk` | Główny kod aplikacji (AHK v2.0 + wbudowany PowerShell CDP) |
-| `Promo_Codes_Finder_Installer_2.3.0.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Promo Codes Finder 2.3.5.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
+| `Promo_Codes_Finder_Installer_2.3.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
 | `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
 | `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
 | `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
@@ -140,9 +140,7 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików (bez `.ico`
 
 <br/>
 
-Projekt jest **w 100% otwarty** — cały kod źródłowy leży jawnie w folderze [`source/`](source/) i można go przejrzeć linijka po linijce (włącznie z kodem PowerShell/JS osadzonym w funkcjach `ZbudujSkryptHarvestCDP` oraz `ZbudujSkryptWeryfikacjiPS`).
-
-Ponieważ aplikacja jest darmowym projektem bez płatnego podpisu cyfrowego i wykorzystuje skrypty wsadowe `.bat`, AutoHotkey v2.0 oraz PowerShell (kodowany w Base64 w celu uruchomienia komunikacji CDP/WebSocket z przeglądarką bez zewnętrznych zależności), niektóre skanery heurystyczne (np. Bitdefender `CMD:Heur.BZC.PZQ.Boxter`) potrafią zgłosić **fałszywy alarm**.
+Projekt jest **w 100% otwarty i czytelny** — cały kod źródłowy leży jawnie w folderze [`source/`](source/) bez bloków Base64, bez `-EncodedCommand` i bez `-ExecutionPolicy Bypass` (sumy SHA-256 liczone są natywnie przez `bcrypt.dll`, a deinstalator działa w czystym `cmd.exe`). Ponieważ aplikacja jest darmowym projektem bez płatnego podpisu cyfrowego, niektóre skanery heurystyczne (np. Bitdefender) mogą mimo wszystko zgłaszać fałszywy alarm dla niepodpisanych skryptów `.bat` / `.ps1` / `.exe`. W razie blokady warto zgłosić plik jako fałszywy alarm do producenta antywirusa (Bitdefender / Microsoft Defender Security Intelligence).
 
 </details>
 

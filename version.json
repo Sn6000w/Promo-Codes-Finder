@@ -1,8 +1,8 @@
 {
-  "version": "2.3.0",
-  "tag": "v2.3.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.3.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.3.0.ahk",
+  "version": "2.3.5",
+  "tag": "v2.3.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.3.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.3.5.ahk",
   "sha256": "",
-  "changelog": "v2.3.0: Potwierdzone na zywo rabaty w dwoch duzych polskich sklepach — notino.pl (SALE: 268,50 zl -> 214,80 zl / -53,70 zl / -20%) oraz x-kom.pl (30NASM370D: 119,00 zl -> 83,30 zl / -35,70 zl / -30%). Dodano obsluge podsumowania VAT Notino, rozpoznawanie Uwzględniony kupon / Zaoszczędzisz, poprawiona kolejnosc werdyktow (Nie rozpoznano kodu przed nie dotyczy), usuwanie kuponu z wiersza Notino, czyszczenie fragmentow HTML/JS w opisach (document.addEventListener, aria-label, <button), ciecie na granicy slow i dokladne dopasowanie kategorii dom."
+  "changelog": "v2.3.5: Czysty i w pelni czytelny kod bez wzorcow wywolujacych falszywe alarmy heurystyczne (usunieto wszystkie wywolania -EncodedCommand, -ExecutionPolicy Bypass, attrib -h -s, Get-CimInstance Win32_Process oraz duze bloki Base64 w .ahk; natywny SHA-256 przez Windows bcrypt.dll; czyste skrypty .bat/.iss z natywnym FileCreateShortcut oraz odinstalowanie bez PowerShell) + zaokraglony baner z przezroczystymi naroznikami."
 }

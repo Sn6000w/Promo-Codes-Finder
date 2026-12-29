@@ -2,6 +2,14 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.3.5 (2026-12-30)
+### Czystszy, w pełni czytelny kod (mniej fałszywych alarmów heurystycznych)
+- **Zero `-EncodedCommand`, zero `-ExecutionPolicy Bypass`, zero `attrib -h -s`:** usunięto wszystkie wywołania z `Promo Codes Finder 2.3.5.ahk`, `Zainstaluj_Promo_Codes_Finder.bat`, `Odinstaluj_Promo_Codes_Finder.bat` oraz `Promo_Codes_Finder_Installer_2.3.5.iss`.
+- **Natywny SHA-256 przez Windows CNG (`bcrypt.dll`):** liczenie sumy kontrolnej bez uruchamiania PowerShella.
+- **Czytelny kod PowerShell zamiast dużych bloków Base64:** funkcje `ZbudujSkryptHarvestCDP` i `ZbudujSkryptWeryfikacjiPS` oraz rozpakowywanie ZIP i self-updater zapisują zwykłe, jawne skrypty tekstowe (bez kodowania Base64 i bez `Get-CimInstance Win32_Process`).
+- **Czyste skrypty `.bat` i `.iss`:** `Odinstaluj_Promo_Codes_Finder.bat` nie używa już w ogóle PowerShella, `Zainstaluj_Promo_Codes_Finder.bat` tworzy skróty natywnie przez `FileCreateShortcut` gdy jest AutoHotkey v2 (i wyświetla czytelny komunikat, gdy AHK nie jest zainstalowany), a `Promo_Codes_Finder_Installer_2.3.5.iss` używa natywnego `DelTree`.
+- **Nowy baner GitHub:** prawdziwie zaokrąglone rogi z przezroczystością alpha (`2560×720`).
+
 ## v2.3.0 (2026-12-30)
 ### Weryfikator koszyka CDP i jakość ekstrakcji (2 potwierdzone sklepy na żywo)
 - **Potwierdzone na żywo rabaty w prawdziwych koszykach:**
