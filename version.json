@@ -1,7 +1,8 @@
 {
-  "version": "2.1.5",
-  "tag": "v2.1.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.1.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/Promo%20Codes%20Finder%202.1.5.ahk",
-  "changelog": "v2.1.5: Dodano w pelni asynchroniczny auto-updater z GitHub Releases + fallback version.json (domyslnie Sn6000w/Promo-Codes-Finder), automatyczne skanowanie lokalnych paczek zarowno w folderze aktualizacji jak i w katalogu Pobrane (Downloads), obsluge nazw z kropkami z GitHub Releases (Promo.Codes.Finder.X.Y.Z.zip), przelacznik GitHub/ZIP w pasku statusu, okno konfiguracji repozytorium oraz pipeline wydan GitHub Actions (.github/workflows/release.yml)."
+  "version": "2.2.5",
+  "tag": "v2.2.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.2.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.2.5.ahk",
+  "sha256": "",
+  "changelog": "v2.2.5: Naprawiony i zweryfikowany na zywo weryfikator koszyka CDP (potwierdzony realny rabat na x-kom.pl: 30NASM370D obniżyl koszyk 119,00 zl -> 83,30 zl / -30%), obsluga polskich banerow cookies (Zgoda, Akceptuje wszystkie, Zaakceptuj zgody), wyszukiwarki Czego szukasz?, przycisku Pokaz koszyk, panelu Kody i kupony -> Dodaj, dropdownu ilosci <select>, soft-404 /checkout/cart, spinnera SPA, natywnego wpisywania React _valueTracker + Input.insertText, wykrywania Nie aktywowano kodu, bezpiecznego usuwania kuponu oraz poprawka jakosci i rankingu (Silver Monkey zamiast produkty, allowlista JSON dla MORE/SNOW, obnizenie priorytetu kodow app-only/jednorazowych i automatyczne sortowanie DZIALA na szczyt listy)."
 }

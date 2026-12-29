@@ -2,23 +2,52 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.2.5 (2026-12-29)
+### Weryfikator koszyka CDP (testy na żywo na polskich sklepach)
+- **Potwierdzony na żywo rabat:** na `x-kom.pl` kod **`30NASM370D`** realnie obniżył koszyk z **`119,00 zł`** do **`83,30 zł`** (**`-35,70 zł` / `-30%`**), a fałszywy kod kontrolny `PCFZZZTEST999` i odrzucony `50OD500LJH0N` zwróciły dokładny komunikat sklepu `Nie aktywowano kodu. Sprawdź poprawność kodu.`.
+- **Polskie banery cookies (`JsCookies`):** dodano obsługę `Zgoda` (`eobuwie.pl`), `Akceptuję wszystkie` (`x-kom.pl`), `Zaakceptuj zgody` (`empik.com`) oraz dialogów RODO/GDPR po każdej nawigacji.
+- **Wyszukiwarka, koszyk i SPA:** obsługa placeholderów `Czego szukasz?` (`x-kom.pl`) z natywnym wpisywaniem CDP, przycisku `Pokaż koszyk` (`eobuwie.pl`), dropdownów ilości `<select>`, detekcji soft-404 (`ta strona już nie istnieje`) + `/checkout/cart`, oczekiwania na zniknięcie spinnera SPA, blokady pustych stron anty-bot oraz limitu 2 prób przy pustym koszyku.
+- **React 18/19 i panel kuponów:** obsługa układu `Kody i kupony` + przycisk `Dodaj` (`empik.com`), reset `_valueTracker` i natywne wpisywanie `Input.insertText` + zdarzenia `input`/`change`/`keyup`, bezpieczne usuwanie kuponów po teście (`×` w chipie kuponu + reset `CartReady`), separacja `ProdKey` od `CartKey` (brak podwójnego dodawania produktu) oraz dłuższy polling (`7 s`).
+- **Lepsze komunikaty i prywatność:** rozszerzono wykrywanie odpowiedzi PL (`Nie aktywowano kodu`, `sprawdź poprawność`, `już wykorzystany`, `nie obejmuje`, `rabat: -`) i dodano `Cache-Control: no-store` na wywołaniach Gemini/Ollama w `worker.ps1`.
+
+### Jakość, ekstrakcja i ranking kodów
+- **Naprawione słowo kluczowe produktu (`AnalizujWarunkiKodu`):** fraza `30% na produkty Silver Monkey` wyciąga teraz **`silver monkey`** zamiast `produkty`.
+- **Allowlista zweryfikowanego JSON (`fromVerifiedJson`):** prawdziwe krótkie kody promocyjne ze strukturalnych aktywnych rekordów JSON (np. `MORE`, `SNOW`) przechodzą bezpiecznie przez `WyciagnijKodyZHtml`, `PolaczDuplikatyKodow` i `FormatujSuroweKody` — przy dalszej blokadzie w szumie HTML oraz bezwzględnej blokadzie `KOD`, `TEST`, `DEMO`.
+- **Inteligentniejszy ranking i UX:** wykrywanie `singleUse` (`jednorazowy`, `indywidualny`, `przypisany do konta`) oraz fraz `w apce` / `z aplikacji`, obniżenie priorytetu kodów `app-only` (`-12`), `singleUse` (`-8`) i `newsletter` (`-6`), testowanie kodów webowych w pierwszej kolejności (`btnVerifyAll`), automatyczne przełączanie sortowania na **`status`** po znalezieniu kodu **`DZIAŁA`** oraz sortowanie rabatów również po kwocie (`discountAmount`).
+
+## v2.2.0 (2026-12-29)
+### Wyszukiwanie kodów rabatowych (naprawa krytyczna)
+- **Działa od razu bez klucza API:** usunięto twardą blokadę otwierającą modal konfiguracji AI — bez klucza uruchamiany jest pełny silnik hybrydowy (portale + Bing RSS + DDG Lite + sitemap + CDP Harvester), a AI (gdy skonfigurowane) wzmacnia i weryfikuje wyniki równolegle.
+- **Integracja z `rabatarnia.pl/sitemap.xml` (cache sesyjny) + parser RSC escaped JSON:** prawidłowo wykrywa slugi typu `x-kom-pl`, `media-expert`, `rtv-euro-agd`, `eobuwie-pl`, `answear-com`, `komputronik-pl` i wyciąga aktywne kody (`"type":"code","status":"active"`) z pełną datą `expiresAt`.
+- **Naprawiono `wskoczpokase.pl` i duże strony (do 1,6 MB):** podniesiono limit odczytu HTTP z `480 KB` na `1,6 MB`, dodano obsługę `data-copy-code\d*`, `<code>`, `<kbd>` oraz szersze okno kontekstu wstecznego (`-760` znaków) dla dat ważności `ważny do DD.MM.RRRR`.
+- **Dodano parser opisów JSON-LD (`dontpayfull.com`), czysty Bing RSS (`format=rss` bez Base64 `ck/a`) oraz filtr trafności marki** (eliminuje szum typu `x.com` dla `x-kom`).
+- **Lepsze filtrowanie i brak halucynacji:** dodano detekcję wygasłych kodów po sufiksie `-DDMMYY` / `-DDMM`, odrzucanie uszkodzonych ucieczek `\u01xx` (`Dou0142u0105cz`), poprawkę `JsonParse()` dla cytowań `[1]` przed `{"coupons":...}`, poprawkę prefiksu `www.` na subdomenach (`eu.puma.com`) oraz wzbogacenie kontekstu AI o wstępnie wyekstrahowane kody.
+- **Ulepszony Harvester CDP:** pobiera realnie zablokowane strony (np. `pepper.pl`, `wethrift.com`, `hotdeals.com`), wykrywa polską blokadę botów i przekazuje strony również do deterministycznego ekstraktora.
+
+### Zablokowane fabryczne repozytorium GitHub
+- Usunięto możliwość zmiany adresu repozytorium aktualizacji (stała `GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"`). Usunięto okno dialogowe, wpis w menu zasobnika, obsługę PPM oraz odczyt/zapis `GithubRepo` w rejestrze (stary wpis jest usuwany).
+
+### Bezpieczeństwo
+- **Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`):** szyfrowanie klucza API w rejestrze (`AiApiKeyDpapi`) z automatyczną migracją i usunięciem starego jawnego `AiApiKey`.
+- **Maskowanie sekretów (`SanityzujSekrety`):** ochrona konsoli, paska statusu, HUD i błędów API.
+- **Usuwanie `jobs.json` natychmiast po wczytaniu** w `worker.ps1` + **usunięcie `--remote-allow-origins=*`** w obu skryptach CDP.
+- **Wymuszony HTTPS + blokada SSRF** dla wszystkich połączeń zewnętrznych (HTTP tylko dla loopback Ollama `127.0.0.1`).
+- **Ochrona aktualizacji:** allowlista hostów GitHub HTTPS, limit 40 MB, weryfikacja **SHA-256** (`digest` / `version.json`), bezpieczny ekstraktor ZIP z ochroną **Zip-Slip / Zip-Bomb** zamiast `Expand-Archive`.
+- **Rate-limiting i limit kosztów AI:** cooldown skanu `1,5 s`, ręcznego sprawdzenia GitHub `5 s`, limit `maxTokens = 2048` (`512` dla testów), `Cache-Control: no-store`.
+- **Repozytorium i CI:** dodano `SECURITY.md`, wzmocniono `.gitignore`, rozdzielono uprawnienia CI (`contents: read` vs `contents: write`), dodano automatyczny skan sekretów i test niezmienników bezpieczeństwa.
+
 ## v2.1.5 (2026-12-27)
 - Dodano w pełni asynchroniczny auto-updater z **GitHub Releases** + fallback **`version.json`** (`Sn6000w/Promo-Codes-Finder`).
-- Rozszerzono lokalny skaner aktualizacji o automatyczne sprawdzanie katalogu **`%USERPROFILE%\Downloads`** (najwyższy poziom) obok folderu `Promo Codes Finder Updates`.
-- Dodano obsługę nazw paczek z kropkami z GitHub Releases (`Promo.Codes.Finder.X.Y.Z.zip`) w `CzyPasujeDoPaczkiAplikacji()`.
-- Dodano przełącznik źródła aktualizacji (`GitHub` / `ZIP`) w pasku statusu, pozycje w menu zasobnika oraz okno konfiguracji repozytorium GitHub.
-- Dodano czyszczenie tymczasowych plików `PCF_GH_*` oraz zatrzymywanie zapytań GitHub przy zamykaniu aplikacji.
+- Rozszerzono lokalny skaner aktualizacji o automatyczne sprawdzanie katalogu **`%USERPROFILE%\Downloads`** obok folderu `Promo Codes Finder Updates`.
+- Dodano obsługę nazw paczek z kropkami z GitHub Releases (`Promo.Codes.Finder.X.Y.Z.zip`).
+- Dodano przełącznik źródła aktualizacji (`GitHub` / `ZIP`) w pasku statusu, pozycje w menu zasobnika oraz czyszczenie plików `PCF_GH_*`.
 - Utworzono repozytorium GitHub z pipeline wydań `.github/workflows/release.yml`, `version.json`, `.gitattributes`, `.gitignore` i `README.md`.
 
 ## v2.1.0 (2026-12-27)
 - Usunięto błędne `SetTimer` w `TikSkanowania()` / `TikWeryfikacji()`, uporządkowano `global`, uzupełniono `PosprzatajGrafike()`.
 - Dodano obsługę dat ISO `YYYY-MM-DD`, angielskiego `D Month YYYY` oraz walidację kalendarzową w `ParsujDateWaznosci()`.
-- Ujednolicono obsługę metadanych i dat AI w `PolaczDuplikatyKodow()` i `FormatujSuroweKody()`.
-- Poprawiono `AnalizujWarunkiKodu()` (granica słowa przed `od`, wykluczenie `%`/`produkt`/`szt`), `CzyPoprawnyKodKuponu()`, `UsunTagiHtml()` oraz wykrywanie kodowania znaków (`windows-1250`, `iso-8859-2`) w `WyciagnijTekstUTF8ZResponse()`.
-- Wzmocniono `JsonParse()` (`<think>`, bloki `json`), dodano `JsonValBool()`, dopasowanie po granicach znaków w `PrzetworzOdpowiedzAI()`, `maxTokens = 512` dla testów AI, auto-heal HTTP 400 modelu, normalizację `/api/(chat|tags)` dla Ollama i fallback tekstowy w `WyciagnijBladApiAI()`.
-- Poprawiono `UruchomHarvestCDP()` dla zagranicznych sklepów (`Wethrift` / `DontPayFull`), `NormalizujKluczUrl()`, regex DDG Lite, przekierowania `req.Option[1]` oraz limit 1 partii dla Ollama.
-- W obu skryptach CDP (PowerShell/JS): dynamiczny User-Agent z `Browser.getVersion`, `Norm-Cur` + sprawdzanie zgodności waluty w `Parse-Total`, ekstrakcja `__NEXT_DATA__` / JSON-LD w Harvesterze, poprawione `/koszyk/` w `JsGoCart`, filtr tabeli rozmiarów w `JsAddCart` i pełna blokada przycisków płatności w `JsAiClickIdxTpl`.
-- Drobne poprawki bezpieczeństwa i wykrywania rejestru AHK w `.iss` oraz `.bat`.
+- Poprawiono `AnalizujWarunkiKodu()`, `CzyPoprawnyKodKuponu()`, `UsunTagiHtml()`, wykrywanie kodowania (`windows-1250`, `iso-8859-2`), `JsonParse()`, `JsonValBool()`, auto-heal HTTP 400 modelu i normalizację Ollama.
+- W obu skryptach CDP: dynamiczny User-Agent z `Browser.getVersion`, `Norm-Cur` + zgodność waluty w `Parse-Total`, ekstrakcja `__NEXT_DATA__` / JSON-LD w Harvesterze, poprawione `/koszyk/`, filtr tabeli rozmiarów i blokada przycisków płatności.
 
 ## v2.0.5
 - Wersja bazowa: 4-etapowy silnik AI wykrywania kuponów, weryfikator CDP z AI, interfejs Liquid Glass Bento GDI+, syntezator audio RAM, lokalny auto-updater oraz instalator `.iss`/`.bat`.

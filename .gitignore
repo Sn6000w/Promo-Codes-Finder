@@ -1,6 +1,16 @@
 build/
 Output/
 *.exe
+*.ico
+.pcf_core.ahk
 *.tmp
 *.log
-.pcf_core.ahk
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+secrets.*
+*.local.json
+config.local.*

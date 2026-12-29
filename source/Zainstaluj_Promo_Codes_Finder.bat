@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Instalator Promo Codes Finder 2.1.5
+title Instalator Promo Codes Finder 2.2.5
 
 set "APP_DIR=%LocalAppData%\Promo Codes Finder"
-set "SRC_EXE=%~dp0build\Promo Codes Finder 2.1.5.exe"
-set "SRC_AHK=%~dp0Promo Codes Finder 2.1.5.ahk"
+set "SRC_EXE=%~dp0build\Promo Codes Finder 2.2.5.exe"
+set "SRC_AHK=%~dp0Promo Codes Finder 2.2.5.ahk"
 set "FOLDER_NAME=Promo Codes Finder Updates"
 set "UPDATE_DIR=%USERPROFILE%\Downloads\%FOLDER_NAME%"
 set "REG_KEY=HKCU\Software\Promo_Codes_Finder"
@@ -15,7 +15,7 @@ for /f "tokens=2*" %%A in ('reg query "%REG_KEY%" /v "FolderAktualizacji" 2^>nul
 )
 
 echo ============================================================
-echo   Instalator Promo Codes Finder 2.1.5
+echo   Instalator Promo Codes Finder 2.2.5
 echo ============================================================
 echo.
 
@@ -39,24 +39,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "foreach ($p in @(([Envir
 
 set "IS_EXE=0"
 if exist "%SRC_EXE%" (
-    echo Kopiowanie "Promo Codes Finder 2.1.5.exe" do %APP_DIR%...
-    copy /Y "%SRC_EXE%" "%APP_DIR%\Promo Codes Finder 2.1.5.exe" >nul
+    echo Kopiowanie "Promo Codes Finder 2.2.5.exe" do %APP_DIR%...
+    copy /Y "%SRC_EXE%" "%APP_DIR%\Promo Codes Finder 2.2.5.exe" >nul
     if errorlevel 1 (
-        echo [BLAD] Nie udalo sie skopiowac "Promo Codes Finder 2.1.5.exe" ^(plik moze byc zablokowany^).
+        echo [BLAD] Nie udalo sie skopiowac "Promo Codes Finder 2.2.5.exe" ^(plik moze byc zablokowany^).
         pause
         exit /b 1
     )
-    set "TARGET=%APP_DIR%\Promo Codes Finder 2.1.5.exe"
+    set "TARGET=%APP_DIR%\Promo Codes Finder 2.2.5.exe"
     set "IS_EXE=1"
 ) else if exist "%SRC_AHK%" (
     echo Brak skompilowanego EXE - instalacja wersji AHK do %APP_DIR%...
-    copy /Y "%SRC_AHK%" "%APP_DIR%\Promo Codes Finder 2.1.5.ahk" >nul
+    copy /Y "%SRC_AHK%" "%APP_DIR%\Promo Codes Finder 2.2.5.ahk" >nul
     if errorlevel 1 (
-        echo [BLAD] Nie udalo sie skopiowac pliku "Promo Codes Finder 2.1.5.ahk".
+        echo [BLAD] Nie udalo sie skopiowac pliku "Promo Codes Finder 2.2.5.ahk".
         pause
         exit /b 1
     )
-    set "TARGET=%APP_DIR%\Promo Codes Finder 2.1.5.ahk"
+    set "TARGET=%APP_DIR%\Promo Codes Finder 2.2.5.ahk"
 ) else (
     echo [BLAD] Nie znaleziono pliku aplikacji obok instalatora!
     pause
@@ -81,6 +81,7 @@ if /I "%WYBOR%"=="T" (
 
 if not exist "%UPDATE_DIR%" mkdir "%UPDATE_DIR%" >nul 2>&1
 reg add "%REG_KEY%" /v "FolderAktualizacji" /t REG_SZ /d "%UPDATE_DIR%" /f >nul
+reg delete "%REG_KEY%" /v "GithubRepo" /f >nul 2>&1
 
 echo Tworzenie skrotow na Pulpicie i w Menu Start...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
@@ -100,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Promo_Codes_Finder" /f >nul 2>&1
 
 echo.
-echo [OK] Promo Codes Finder 2.1.5 zostal zainstalowany w:
+echo [OK] Promo Codes Finder 2.2.5 zostal zainstalowany w:
 echo      %APP_DIR%
 echo [OK] Folder aktualizacji:
 echo      %UPDATE_DIR%
