@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
-  "tag": "v2.5.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.5.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.5.0.ahk",
-  "sha256": "cf6f8a7748f0a32285d2267cb67a2938293cfa6658cf0640ac5b775d3590cd76",
-  "changelog": "v2.5.0: Naprawione automatyczne dodawanie produktow do koszyka (np. empik.com: wykrywanie realnych URL-i produktow przed banerami wyprzedazy, 2-etapowa nawigacja, data-ta add-to-cart i aria-label koszyka), nowy szklany modal GDI+ Liquid Glass Bento dla Newsletter i E-mail (zastepuje biale przyciski Win32, glass pills dostawcow poczty, zero ucietego tekstu, zero hasla), klikalne zrodlo kodu (↗ otwiera strone zrodla) oraz wyrazne kopiowanie kodu kliknieciem (⧉)."
+  "version": "2.5.5",
+  "tag": "v2.5.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.5.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.5.5.ahk",
+  "sha256": "b469db5525cc45e25ae8c0f266f031e7dd27f9ac541bbea6601b33e7d3aed374",
+  "changelog": "v2.5.5: Interaktywna obsluga rejestracji newslettera w oknie GDI+ E-mail / NL — nowe pole na kod potwierdzajacy z maila (nl_otp.txt usuwany natychmiast po wczytaniu), przycisk 'Zaakceptowalem — odswiez' z potwierdzeniem, ktory odswieza strone sklepu przez CDP (Page.reload) i automatycznie wypelnia kod powitalny jesli pojawil sie na stronie, oraz zywa sesja przegladarki z pigułka 'Sesja aktywna'."
 }

@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.5.0"
+APP_VERSION := "2.5.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -130,6 +130,9 @@ nlModStatusKolor := 0xFF94A3B8
 nlAktKat := ""
 nlAktPid := 0
 nlAktDomena := ""
+nlOstatniStan := ""
+nlSesjaAktywna := false
+nlRefreshSeq := 0
 kodySrcMap := Map()
 optMotyw := "aurora" ; "aurora", "emerald", "crimson", "arctic", "custom"
 customAccent1 := 0xFFEC4899
@@ -466,10 +469,12 @@ try DllCall("SendMessageW", "ptr", poleAiUrl.Hwnd, "uint", 0x1501, "ptr", 1, "ws
 poleNlEmail := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Background0B112B cF1F5F9", "")
 poleNlUrl := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Background0B112B cF1F5F9", "")
 poleNlStore := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Background0B112B cF1F5F9", "")
+poleNlConfirmCode := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Background0B112B cF1F5F9", "")
 poleNlCode := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Uppercase Background0B112B cF1F5F9", "")
 try DllCall("SendMessageW", "ptr", poleNlEmail.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "twoj.email@domena.pl (szyfrowany Windows DPAPI — bez hasła)")
 try DllCall("SendMessageW", "ptr", poleNlUrl.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Własny publiczny URL poczty HTTPS (tylko dla „Własny”)")
 try DllCall("SendMessageW", "ptr", poleNlStore.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Domena lub URL sklepu (np. empik.com, notino.pl)")
+try DllCall("SendMessageW", "ptr", poleNlConfirmCode.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Kod potwierdzający z maila (np. 482910)")
 try DllCall("SendMessageW", "ptr", poleNlCode.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Wklej kod otrzymany w mailu (np. WELCOME10)")
 
 okno.OnEvent("Close", (*) => SchowajDoTla(false))
@@ -9224,6 +9229,10 @@ ObsluzKlikModala(mx, my) {
                 nlModStatus := "Schowek jest pusty lub nie zawiera kodu."
                 nlModStatusKolor := 0xFFFBBF24
             }
+        } else if (mId = "mNlOtp") {
+            WyslijKodPotwierdzeniaNewsletter()
+        } else if (mId = "mNlRefresh") {
+            PotwierdzIOdswiezNewsletter()
         } else if (mId = "mNlVerify") {
             DodajISprawdzKodZMailaGdi()
         } else if (SubStr(mId, 1, 7) = "mNlProv") {
@@ -9877,7 +9886,7 @@ ZmienRozmiarBuforow(noweW, noweH, wymusAlok := false, przebudujTlo := true) {
 }
 
 DopasujKontrolkiEdit() {
-    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlCode, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
+    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
     if !IsObject(ui) {
         return
     }
@@ -9892,6 +9901,7 @@ DopasujKontrolkiEdit() {
             poleNlEmail.SetFont("s" nowyPt " Norm", "Segoe UI")
             poleNlUrl.SetFont("s" nowyPt " Norm", "Segoe UI")
             poleNlStore.SetFont("s" nowyPt " Norm", "Segoe UI")
+            poleNlConfirmCode.SetFont("s" nowyPt " Norm", "Segoe UI")
             poleNlCode.SetFont("s" nowyPt " Norm", "Segoe UI")
         }
     }
@@ -9905,12 +9915,13 @@ DopasujKontrolkiEdit() {
     DllCall("SetWindowPos", "ptr", poleAiModel.Hwnd, "ptr", 0, "int", Round((mx + 34.0) * uiScale), "int", Round((my + 231.0) * uiScale), "int", Max(80, Round(552.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
     DllCall("SetWindowPos", "ptr", poleAiUrl.Hwnd,   "ptr", 0, "int", Round((mx + 34.0) * uiScale), "int", Round((my + 327.0) * uiScale), "int", Max(80, Round(472.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
 
-    nmx := (uiW - 640.0) * 0.5
-    nmy := (uiH - 556.0) * 0.5
-    DllCall("SetWindowPos", "ptr", poleNlEmail.Hwnd, "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 114.0) * uiScale), "int", Max(80, Round(568.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
-    DllCall("SetWindowPos", "ptr", poleNlUrl.Hwnd,   "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 224.0) * uiScale), "int", Max(80, Round(428.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
-    DllCall("SetWindowPos", "ptr", poleNlStore.Hwnd, "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 336.0) * uiScale), "int", Max(80, Round(406.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
-    DllCall("SetWindowPos", "ptr", poleNlCode.Hwnd,  "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 414.0) * uiScale), "int", Max(80, Round(302.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    nmx := (uiW - 660.0) * 0.5
+    nmy := (uiH - 612.0) * 0.5
+    DllCall("SetWindowPos", "ptr", poleNlEmail.Hwnd,       "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 106.0) * uiScale), "int", Max(80, Round(588.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    DllCall("SetWindowPos", "ptr", poleNlUrl.Hwnd,         "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 211.0) * uiScale), "int", Max(80, Round(448.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    DllCall("SetWindowPos", "ptr", poleNlStore.Hwnd,       "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 320.0) * uiScale), "int", Max(80, Round(426.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    DllCall("SetWindowPos", "ptr", poleNlConfirmCode.Hwnd, "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 388.0) * uiScale), "int", Max(80, Round(250.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    DllCall("SetWindowPos", "ptr", poleNlCode.Hwnd,        "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 456.0) * uiScale), "int", Max(80, Round(318.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
 }
 
 ZbudujStatyczneTlo() {
@@ -10962,8 +10973,8 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujTekst(g, "Zapisz konfigurację AI", mx + mw - 198, ftY - 1.6 * hSv, 174, 34, czcionki["pill"], 0xFFFFFFFF, formaty["center"])
         hbs.Push({ id: "mAiSave", x: mx + mw - 198, y: ftY, w: 174, h: 34 })
     } else if (modalTryb = "newsletter") {
-        global newsletterEmail, nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor
-        mw := 640.0, mh := 556.0
+        global newsletterEmail, nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor, nlSesjaAktywna
+        mw := 660.0, mh := 612.0
         mx := (uiW - mw) * 0.5, my := (uiH - mh) * 0.5 + slideY
         modalCardRect := { x: mx, y: my, w: mw, h: mh }
 
@@ -10975,12 +10986,12 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             (Round(250 * eased) << 24) | (pal.bg2 & 0xFFFFFF),
             (Round(212 * eased) << 24) | (bdrCol & 0xFFFFFF), 1.45)
 
-        ; Header icon badge + connection status pill (wzorowane na eleganckim panelu szkła)
+        ; Nagłówek
         WypelnijKolo(g, mx + 20, my + 16, 40, (0x28 << 24) | (pal.accent2 & 0xFFFFFF))
         RysujZaokraglonyGradientRect(g, mx + 24, my + 20, 32, 32, 16, pal.accent1, pal.accent2, 0x90FFFFFF, 1.0)
         RysujTekst(g, "✉", mx + 24, my + 19, 32, 32, czcionki["cardH"], 0xFFFFFFFF, formaty["center"])
-        RysujTekst(g, "Newsletter i E-mail", mx + 66, my + 16, 300, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
-        RysujTekst(g, "Bez hasła i bez IMAP — wyłącznie szyfrowany e-mail (Windows DPAPI)", mx + 66, my + 39, 385, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+        RysujTekst(g, "Newsletter i E-mail", mx + 66, my + 16, 290, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
+        RysujTekst(g, "Bez hasła i bez IMAP — szyfrowany e-mail (DPAPI) + kod potwierdzenia", mx + 66, my + 39, 390, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
 
         clX := mx + mw - 48
         hCl := hovOf("mBtnClose")
@@ -10989,30 +11000,31 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         hbs.Push({ id: "mBtnClose", x: clX, y: my + 20, w: 28, h: 28 })
 
         hasMail := (newsletterEmail != "")
-        stCol := hasMail ? 0xFF34D399 : 0xFF94A3B8
-        stW := 118.0, stX := clX - 10 - stW
+        stCol := nlSesjaAktywna ? 0xFF38BDF8 : (hasMail ? 0xFF34D399 : 0xFF94A3B8)
+        stTxt := nlSesjaAktywna ? "Sesja aktywna" : (hasMail ? "DPAPI: Zapisano" : "Brak e-maila")
+        stW := 124.0, stX := clX - 10 - stW
         RysujZaokraglonyRect(g, stX, my + 22, stW, 24, 12, (0x34 << 24) | (stCol & 0xFFFFFF), (0x88 << 24) | (stCol & 0xFFFFFF), 0.95)
         WypelnijKolo(g, stX + 10, my + 31, 6, stCol)
-        RysujTekst(g, hasMail ? "DPAPI: Zapisano" : "Brak e-maila", stX + 18, my + 22, stW - 22, 24, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        RysujTekst(g, stTxt, stX + 18, my + 22, stW - 22, 24, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
 
         DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
         DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
         DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 66, "float", mx + mw - 24, "float", my + 66)
 
-        ; Sekcja 1: E-mail (DPAPI)
-        RysujTekst(g, "Twój adres e-mail do newsletterów (nigdy nie wysyłany do AI ani portali):", mx + 24, my + 84, 592, 18, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
-        RysujZaokraglonyRect(g, mx + 24, my + 107, 592, 34, 12, pal.inputBg, (0x88 << 24) | (pal.accent1 & 0xFFFFFF), 1.15)
+        ; E-mail (DPAPI)
+        RysujTekst(g, "Twój adres e-mail do newsletterów (nigdy nie wysyłany do AI ani portali):", mx + 24, my + 78, 612, 18, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 99, 612, 34, 12, pal.inputBg, (0x88 << 24) | (pal.accent1 & 0xFFFFFF), 1.15)
 
-        ; Sekcja 2: Dostawca poczty (glass pills — ZERO białego Win32 ComboBox!)
-        RysujTekst(g, "Szybki dostęp do poczty (1 klik w Twojej przeglądarce):", mx + 24, my + 153, 592, 18, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+        ; Dostawca poczty (glass pills)
+        RysujTekst(g, "Szybki dostęp do poczty (1 klik w Twojej przeglądarce):", mx + 24, my + 144, 612, 18, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
         wmPills := [
             { k: "gmail",   lbl: "Gmail" }, { k: "outlook", lbl: "Outlook" }, { k: "wp",      lbl: "WP" },
             { k: "onet",    lbl: "Onet" },  { k: "interia", lbl: "Interia" }, { k: "proton",  lbl: "Proton" },
             { k: "custom",  lbl: "Własny" }
         ]
-        wpW := 80.0, wpGap := 5.0
+        wpW := 83.0, wpGap := 5.0
         for idxW, wp in wmPills {
-            px := mx + 24 + (idxW - 1) * (wpW + wpGap), py := my + 176, pId := "mNlProv_" wp.k
+            px := mx + 24 + (idxW - 1) * (wpW + wpGap), py := my + 166, pId := "mNlProv_" wp.k
             hp := hovOf(pId), aktW := (nlModWebmail = wp.k)
             if aktW {
                 RysujZaokraglonyGradientRect(g, px, py - 1.2 * hp, wpW, 28, 11,
@@ -11025,57 +11037,75 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             hbs.Push({ id: pId, x: px, y: py, w: wpW, h: 28 })
         }
 
-        RysujZaokraglonyRect(g, mx + 24, my + 217, 452, 34, 12, pal.inputBg, (0x58 << 24) | (pal.cardBorder & 0xFFFFFF), 1.0)
+        RysujZaokraglonyRect(g, mx + 24, my + 204, 472, 34, 12, pal.inputBg, (0x58 << 24) | (pal.cardBorder & 0xFFFFFF), 1.0)
         hOM := hovOf("mNlOpenMail")
-        RysujZaokraglonyGradientRect(g, mx + 484, my + 217 - hOM, 132, 34, 12,
+        RysujZaokraglonyGradientRect(g, mx + 504, my + 204 - hOM, 132, 34, 12,
             MieszajKolor(pal.glassBg, (0xC0 << 24) | (pal.accent2 & 0xFFFFFF), hOM), MieszajKolor(pal.cardBg, (0xC0 << 24) | (pal.accent1 & 0xFFFFFF), hOM), MieszajKolor(pal.cardBorder, 0xF0FFFFFF, hOM), 1.0)
-        RysujTekst(g, "↗ Otwórz pocztę", mx + 484, my + 217 - hOM, 132, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mNlOpenMail", x: mx + 484, y: my + 217, w: 132, h: 34 })
+        RysujTekst(g, "↗ Otwórz pocztę", mx + 504, my + 204 - hOM, 132, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mNlOpenMail", x: mx + 504, y: my + 204, w: 132, h: 34 })
 
-        ; Toggle card: opt-in consent
+        ; Toggle zgody
         hAs := hovOf("mNlAssist")
-        RysujZaokraglonyRect(g, mx + 24, my + 263 - hAs * 0.8, 592, 34, 11,
+        RysujZaokraglonyRect(g, mx + 24, my + 248 - hAs * 0.8, 612, 32, 11,
             nlModAssist ? MieszajKolor((0x3E << 24) | (pal.accent1 & 0xFFFFFF), (0x6A << 24) | (pal.accent1 & 0xFFFFFF), hAs) : MieszajKolor(pal.glassBg, 0x70242A44, hAs),
             nlModAssist ? ((0xB8 << 24) | (pal.accent2 & 0xFFFFFF)) : MieszajKolor(pal.cardBorder, 0xCCFFFFFF, hAs), 1.0)
-        WypelnijKolo(g, mx + 36, my + 275 - hAs * 0.8, 10, nlModAssist ? 0xFF34D399 : 0xFF64748B)
-        RysujTekst(g, "Wspomagaj wypełnianie formularza newslettera (zawsze pyta przed wpisaniem, zgody klikasz sam)", mx + 54, my + 263 - hAs * 0.8, 550, 34, czcionki["tiny"], nlModAssist ? 0xFFFFFFFF : 0xFFCBD5E1, formaty["leftM"])
-        hbs.Push({ id: "mNlAssist", x: mx + 24, y: my + 263, w: 592, h: 34 })
+        WypelnijKolo(g, mx + 36, my + 259 - hAs * 0.8, 10, nlModAssist ? 0xFF34D399 : 0xFF64748B)
+        RysujTekst(g, "Wspomagaj wypełnianie formularza newslettera (zawsze pyta przed wpisaniem, zgody klikasz sam)", mx + 54, my + 248 - hAs * 0.8, 570, 32, czcionki["tiny"], nlModAssist ? 0xFFFFFFFF : 0xFFCBD5E1, formaty["leftM"])
+        hbs.Push({ id: "mNlAssist", x: mx + 24, y: my + 248, w: 612, h: 32 })
 
-        ; Sekcja 3: Zapis na newsletter sklepu
-        RysujTekst(g, "1. Sklep docelowy (otwiera widoczną przeglądarkę i szuka pola newslettera):", mx + 24, my + 308, 592, 18, czcionki["tiny"], 0xFF38BDF8, formaty["leftM"])
-        RysujZaokraglonyRect(g, mx + 24, my + 329, 430, 34, 12, pal.inputBg, (0x66 << 24) | (pal.accent2 & 0xFFFFFF), 1.05)
+        ; Krok 1: Zapis na newsletter sklepu
+        RysujTekst(g, "1. Sklep docelowy (otwiera widoczną przeglądarkę i szuka pola newslettera):", mx + 24, my + 292, 612, 18, czcionki["tiny"], 0xFF38BDF8, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 313, 450, 34, 12, pal.inputBg, (0x66 << 24) | (pal.accent2 & 0xFFFFFF), 1.05)
         hFl := hovOf("mNlFill")
-        RysujZaokraglonyGradientRect(g, mx + 462, my + 329 - hFl, 154, 34, 12,
+        RysujZaokraglonyGradientRect(g, mx + 482, my + 313 - hFl, 154, 34, 12,
             MieszajKolor((0x96 << 24) | (pal.accent1 & 0xFFFFFF), (0xE8 << 24) | (pal.accent1 & 0xFFFFFF), hFl),
             MieszajKolor((0x96 << 24) | (pal.accent2 & 0xFFFFFF), (0xE8 << 24) | (pal.accent2 & 0xFFFFFF), hFl),
             MieszajKolor((0x90 << 24) | (pal.accent2 & 0xFFFFFF), 0xF0FFFFFF, hFl), 1.0)
-        RysujTekst(g, "Wypełnij newsletter", mx + 462, my + 329 - hFl, 154, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mNlFill", x: mx + 462, y: my + 329, w: 154, h: 34 })
+        RysujTekst(g, "Wypełnij newsletter", mx + 482, my + 313 - hFl, 154, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mNlFill", x: mx + 482, y: my + 313, w: 154, h: 34 })
 
-        ; Sekcja 4: Wklej kod z maila i natychmiast przetestuj w koszyku
-        RysujTekst(g, "2. Wklej kod z maila i od razu zweryfikuj w koszyku sklepu:", mx + 24, my + 384, 592, 18, czcionki["tiny"], 0xFF34D399, formaty["leftM"])
-        RysujZaokraglonyRect(g, mx + 24, my + 407, 326, 34, 12, pal.inputBg, (0x88 << 24) | (0x34D399), 1.1)
+        ; Krok 2 (NOWY!): Kod potwierdzający z maila + „Zaakceptowałem rejestrację — odśwież”
+        RysujTekst(g, "2. Kod weryfikacji rejestracji (jeśli przyszedł mailem) i potwierdzenie zaakceptowania:", mx + 24, my + 360, 612, 18, czcionki["tiny"], 0xFFFBBF24, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 381, 274, 34, 12, pal.inputBg, (0x88 << 24) | (0xFBBF24), 1.05)
+        hOtp := hovOf("mNlOtp")
+        RysujZaokraglonyRect(g, mx + 306, my + 381 - hOtp, 108, 34, 12,
+            nlSesjaAktywna ? MieszajKolor((0x68 << 24) | (0xF59E0B), (0xB8 << 24) | (0xFBBF24), hOtp) : 0x521E293B,
+            nlSesjaAktywna ? MieszajKolor(0xA8FBBF24, 0xF0FFFFFF, hOtp) : 0x35FFFFFF, 0.95)
+        RysujTekst(g, "Wpisz kod", mx + 306, my + 381 - hOtp, 108, 34, czcionki["tiny"], nlSesjaAktywna ? 0xFFFFFFFF : 0x80CBD5E1, formaty["center"])
+        hbs.Push({ id: "mNlOtp", x: mx + 306, y: my + 381, w: 108, h: 34 })
+
+        hRef := hovOf("mNlRefresh")
+        RysujZaokraglonyGradientRect(g, mx + 422, my + 381 - hRef, 214, 34, 12,
+            nlSesjaAktywna ? MieszajKolor(0xD80EA5E9, 0xFF38BDF8, hRef * 0.35) : 0x521E293B,
+            nlSesjaAktywna ? MieszajKolor(0xD810B981, 0xFF34D399, hRef * 0.35) : 0x520F172A,
+            nlSesjaAktywna ? 0xB8FFFFFF : 0x35FFFFFF, 1.05)
+        RysujTekst(g, "✓ Zaakceptowałem — odśwież", mx + 422, my + 381 - hRef, 214, 34, czcionki["tiny"], nlSesjaAktywna ? 0xFFFFFFFF : 0x80CBD5E1, formaty["center"])
+        hbs.Push({ id: "mNlRefresh", x: mx + 422, y: my + 381, w: 214, h: 34 })
+
+        ; Krok 3: Wklej kod rabatowy z maila / strony i od razu sprawdź w koszyku
+        RysujTekst(g, "3. Kod rabatowy z maila (lub wykryty po odświeżeniu) — od razu sprawdź w koszyku:", mx + 24, my + 428, 612, 18, czcionki["tiny"], 0xFF34D399, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 449, 342, 34, 12, pal.inputBg, (0x88 << 24) | (0x34D399), 1.1)
         hPs := hovOf("mNlPaste")
-        RysujZaokraglonyRect(g, mx + 358, my + 407 - hPs, 96, 34, 12,
+        RysujZaokraglonyRect(g, mx + 374, my + 449 - hPs, 98, 34, 12,
             MieszajKolor(pal.glassBg, (0xA8 << 24) | (pal.accent1 & 0xFFFFFF), hPs), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hPs), 0.95)
-        RysujTekst(g, "Ze schowka", mx + 358, my + 407 - hPs, 96, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mNlPaste", x: mx + 358, y: my + 407, w: 96, h: 34 })
+        RysujTekst(g, "Ze schowka", mx + 374, my + 449 - hPs, 98, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mNlPaste", x: mx + 374, y: my + 449, w: 98, h: 34 })
 
         hVf := hovOf("mNlVerify")
-        RysujZaokraglonyGradientRect(g, mx + 462, my + 407 - hVf, 154, 34, 12,
+        RysujZaokraglonyGradientRect(g, mx + 480, my + 449 - hVf, 156, 34, 12,
             MieszajKolor(0xE010B981, 0xFF34D399, hVf * 0.35), MieszajKolor(0xE006B6D4, 0xFF22D3EE, hVf * 0.35), 0xB8FFFFFF, 1.05)
-        RysujTekst(g, "Dodaj i sprawdź", mx + 462, my + 407 - hVf, 154, 34, czcionki["pill"], 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mNlVerify", x: mx + 462, y: my + 407, w: 154, h: 34 })
+        RysujTekst(g, "Dodaj i sprawdź", mx + 480, my + 449 - hVf, 156, 34, czcionki["pill"], 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mNlVerify", x: mx + 480, y: my + 449, w: 156, h: 34 })
 
         ; Status bar
-        RysujZaokraglonyRect(g, mx + 24, my + 455, 592, 28, 11, pal.glassBg, (0x70 << 24) | (nlModStatusKolor & 0xFFFFFF), 0.9)
-        RysujTekst(g, nlModStatus != "" ? nlModStatus : "Wskazówka: zapisz e-mail, kliknij „Otwórz pocztę”, a kod wklej powyżej.", mx + 34, my + 455, 572, 28, czcionki["tiny"], nlModStatusKolor, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 498, 612, 34, 11, pal.glassBg, (0x70 << 24) | (nlModStatusKolor & 0xFFFFFF), 0.9)
+        RysujTekst(g, nlModStatus != "" ? nlModStatus : "Wskazówka: zapisz e-mail, kliknij „Wypełnij newsletter”, potem „✓ Zaakceptowałem — odśwież”.", mx + 34, my + 498, 592, 34, czcionki["tiny"], nlModStatusKolor, formaty["leftM"])
 
         DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
         DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
-        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 494, "float", mx + mw - 24, "float", my + 494)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 544, "float", mx + mw - 24, "float", my + 544)
 
-        ftY := my + 508
+        ftY := my + 558
         hAn := hovOf("mCancel")
         RysujZaokraglonyRect(g, mx + 24, ftY - 1.3 * hAn, 108, 34, 17, MieszajKolor(pal.glassBg, 0x99283254, hAn), MieszajKolor(0x44FFFFFF, 0xCCFFFFFF, hAn), 1.0)
         RysujTekst(g, "Zamknij", mx + 24, ftY - 1.3 * hAn, 108, 34, czcionki["pillNorm"], 0xFFE2E8F0, formaty["center"])
@@ -12751,6 +12781,9 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "$StatePath = Join-Path $WorkDir 'nl_state.txt'`n"
     ps .= "$ConfirmFlag = Join-Path $WorkDir 'nl_confirm.flag'`n"
     ps .= "$CancelFlag = Join-Path $WorkDir 'nl_cancel.flag'`n"
+    ps .= "$OtpFlag = Join-Path $WorkDir 'nl_otp.flag'`n"
+    ps .= "$OtpPath = Join-Path $WorkDir 'nl_otp.txt'`n"
+    ps .= "$RefreshFlag = Join-Path $WorkDir 'nl_refresh.flag'`n"
     ps .= "function Set-NlState([string]$s) { try { [IO.File]::WriteAllText($StatePath, $s, [Text.UTF8Encoding]::new($false)) } catch {} }`n"
     ps .= "if (-not (Test-Path -LiteralPath $JobsPath)) { Set-NlState 'ERR:no_jobs'; exit 1 }`n"
     ps .= "try {`n"
@@ -12826,6 +12859,23 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "  return false;`n"
     ps .= "})()`n"
     ps .= "'@`n"
+    ps .= "$JsNlFindOtp = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var bad=/(search|szukaj|pocztow|postal|zip|card|kart|cvv|telefon|phone|hasło|password|kupon|coupon|promo|voucher)/i;`n"
+    ps .= "  var good=/(one-time|otp|verify|weryf|confirm|potwierd|token|pin|kod\s+z\s+mail|kod\s+aktyw|activation|newsletter)/i;`n"
+    ps .= "  var inps=Array.from(document.querySelectorAll(`"input[autocomplete=one-time-code],input[type=text],input[type=number],input[type=tel],input:not([type])`"));`n"
+    ps .= "  for(var i of inps){`n"
+    ps .= "    if(i.disabled||i.readOnly) continue;`n"
+    ps .= "    var r=i.getBoundingClientRect(); if(r.width<36||r.height<16) continue;`n"
+    ps .= "    var ctx=((i.autocomplete||`"`")+`" `"+(i.name||`"`")+`" `"+(i.id||`"`")+`" `"+(i.placeholder||`"`")+`" `"+((i.closest(`"form,dialog,section,div`")||{}).innerText||`"`").slice(0,260)).toLowerCase();`n"
+    ps .= "    if(bad.test(ctx)&&!good.test(ctx)) continue;`n"
+    ps .= "    if(i.autocomplete===`"one-time-code`"||good.test(ctx)){`n"
+    ps .= "      i.scrollIntoView({block:`"center`",behavior:`"instant`"}); i.focus(); i.click(); return true;`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
     ps .= "$JsNlOpenTrigger = @'`n"
     ps .= "(function(){`n"
     ps .= "  var els=Array.from(document.querySelectorAll(`"a,button,[role=button]`"));`n"
@@ -12836,6 +12886,13 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "    }`n"
     ps .= "  }`n"
     ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsNlScanWelcomeCode = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var txt=(document.body?document.body.innerText:`"`");`n"
+    ps .= "  var m=txt.match(/(?:twój\s+kod|kod\s+rabatowy|kod\s+promocyjny|kod\s+powitalny|welcome\s+code|your\s+code|voucher\s+code)\s*[:\-–]?\s*([A-Z0-9][A-Z0-9_-]{3,24})/i);`n"
+    ps .= "  return m?m[1].toUpperCase():`"`";`n"
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "try {`n"
@@ -12858,51 +12915,93 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "    Start-Sleep -Milliseconds 4200`n"
     ps .= "    Eval-NlJs $JsNlCookies | Out-Null`n"
     ps .= "    Start-Sleep -Milliseconds 800`n"
-    ps .= "    if ([bool](Eval-NlJs $JsNlCaptcha)) { Set-NlState 'CAPTCHA'; exit 0 }`n"
-    ps .= "    $found = [bool](Eval-NlJs $JsNlFind)`n"
-    ps .= "    if (-not $found) {`n"
-    ps .= "        Eval-NlJs 'window.scrollTo(0, document.body.scrollHeight);' | Out-Null`n"
-    ps .= "        Start-Sleep -Milliseconds 900`n"
+    ps .= "    if ([bool](Eval-NlJs $JsNlCaptcha)) { Set-NlState 'CAPTCHA' } else {`n"
     ps .= "        $found = [bool](Eval-NlJs $JsNlFind)`n"
-    ps .= "    }`n"
-    ps .= "    if (-not $found) {`n"
-    ps .= "        if ([bool](Eval-NlJs $JsNlOpenTrigger)) {`n"
-    ps .= "            Start-Sleep -Milliseconds 1400`n"
+    ps .= "        if (-not $found) {`n"
+    ps .= "            Eval-NlJs 'window.scrollTo(0, document.body.scrollHeight);' | Out-Null`n"
+    ps .= "            Start-Sleep -Milliseconds 900`n"
     ps .= "            $found = [bool](Eval-NlJs $JsNlFind)`n"
     ps .= "        }`n"
+    ps .= "        if (-not $found) {`n"
+    ps .= "            if ([bool](Eval-NlJs $JsNlOpenTrigger)) {`n"
+    ps .= "                Start-Sleep -Milliseconds 1400`n"
+    ps .= "                $found = [bool](Eval-NlJs $JsNlFind)`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "        if ($found) {`n"
+    ps .= "            Set-NlState 'FOUND'`n"
+    ps .= "            for ($w = 0; $w -lt 180; $w++) {`n"
+    ps .= "                if ((Test-Path -LiteralPath $CancelFlag) -or $BrowserProc.HasExited) { break }`n"
+    ps .= "                if (Test-Path -LiteralPath $ConfirmFlag) {`n"
+    ps .= "                    Remove-Item -LiteralPath $ConfirmFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "                    Eval-NlJs $JsNlFind | Out-Null`n"
+    ps .= "                    Start-Sleep -Milliseconds 200`n"
+    ps .= "                    Send-NlCdp 'Input.insertText' @{ text = $Jobs.email } | Out-Null`n"
+    ps .= "                    Start-Sleep -Milliseconds 200`n"
+    ps .= "                    Eval-NlJs '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));}})()' | Out-Null`n"
+    ps .= "                    Set-NlState 'FILLED'`n"
+    ps .= "                    break`n"
+    ps .= "                }`n"
+    ps .= "                Start-Sleep -Milliseconds 400`n"
+    ps .= "            }`n"
+    ps .= "        } else {`n"
+    ps .= "            Set-NlState 'NOT_FOUND'`n"
+    ps .= "        }`n"
     ps .= "    }`n"
-    ps .= "    if (-not $found) { Set-NlState 'NOT_FOUND'; Start-Sleep -Seconds 2; exit 0 }`n"
-    ps .= "    Set-NlState 'FOUND'`n"
-    ps .= "    $confirmed = $false`n"
-    ps .= "    for ($w = 0; $w -lt 180; $w++) {`n"
-    ps .= "        if (Test-Path -LiteralPath $CancelFlag) { break }`n"
-    ps .= "        if ($BrowserProc.HasExited) { break }`n"
-    ps .= "        if (Test-Path -LiteralPath $ConfirmFlag) { $confirmed = $true; break }`n"
+    ps .= "    # Interaktywna pętla sesji: czeka na wpisanie kodu potwierdzającego (nl_otp) lub odświeżenie po akceptacji newslettera (nl_refresh)`n"
+    ps .= "    for ($k = 0; $k -lt 1200; $k++) {`n"
+    ps .= "        if ($BrowserProc.HasExited -or (Test-Path -LiteralPath $CancelFlag)) { break }`n"
+    ps .= "        if (Test-Path -LiteralPath $OtpFlag) {`n"
+    ps .= "            Remove-Item -LiteralPath $OtpFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "            $otpVal = ''`n"
+    ps .= "            if (Test-Path -LiteralPath $OtpPath) {`n"
+    ps .= "                try { $otpVal = (Get-Content -LiteralPath $OtpPath -Raw -Encoding UTF8).Trim() } catch {}`n"
+    ps .= "                Remove-Item -LiteralPath $OtpPath -Force -ErrorAction SilentlyContinue`n"
+    ps .= "            }`n"
+    ps .= "            if ($otpVal) {`n"
+    ps .= "                $otpOk = [bool](Eval-NlJs $JsNlFindOtp)`n"
+    ps .= "                if ($otpOk) {`n"
+    ps .= "                    Start-Sleep -Milliseconds 150`n"
+    ps .= "                    Send-NlCdp 'Input.insertText' @{ text = $otpVal } | Out-Null`n"
+    ps .= "                    Start-Sleep -Milliseconds 200`n"
+    ps .= "                    Eval-NlJs '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));}})()' | Out-Null`n"
+    ps .= "                    Set-NlState ('OTP_FILLED:' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())`n"
+    ps .= "                } else {`n"
+    ps .= "                    Set-NlState ('OTP_NOT_FOUND:' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "        if (Test-Path -LiteralPath $RefreshFlag) {`n"
+    ps .= "            $rSeq = ''`n"
+    ps .= "            try { $rSeq = (Get-Content -LiteralPath $RefreshFlag -Raw -Encoding UTF8).Trim() } catch {}`n"
+    ps .= "            Remove-Item -LiteralPath $RefreshFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "            Send-NlCdp 'Page.reload' @{ ignoreCache = $true } | Out-Null`n"
+    ps .= "            Start-Sleep -Milliseconds 3800`n"
+    ps .= "            if ([bool](Eval-NlJs $JsNlCaptcha)) {`n"
+    ps .= "                Set-NlState 'CAPTCHA'`n"
+    ps .= "            } else {`n"
+    ps .= "                $wCode = [string](Eval-NlJs $JsNlScanWelcomeCode)`n"
+    ps .= "                Set-NlState ('REFRESHED:' + $rSeq + ':' + $wCode)`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
     ps .= "        Start-Sleep -Milliseconds 500`n"
     ps .= "    }`n"
-    ps .= "    if (-not $confirmed) { Set-NlState 'CANCELLED'; exit 0 }`n"
-    ps .= "    Eval-NlJs $JsNlFind | Out-Null`n"
-    ps .= "    Start-Sleep -Milliseconds 200`n"
-    ps .= "    Send-NlCdp 'Input.insertText' @{ text = $Jobs.email } | Out-Null`n"
-    ps .= "    Start-Sleep -Milliseconds 200`n"
-    ps .= "    Eval-NlJs '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));}})()' | Out-Null`n"
-    ps .= "    Set-NlState 'FILLED'`n"
-    ps .= "    for ($k = 0; $k -lt 600; $k++) {`n"
-    ps .= "        if ($BrowserProc.HasExited -or (Test-Path -LiteralPath $CancelFlag)) { break }`n"
-    ps .= "        Start-Sleep -Milliseconds 1000`n"
-    ps .= "    }`n"
+    ps .= "    Set-NlState 'CLOSED'`n"
     ps .= "} finally {`n"
     ps .= "    try { if ($Ws) { $Ws.Dispose() } } catch {}`n"
     ps .= "    Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue`n"
     ps .= "    Remove-Item -LiteralPath $ConfirmFlag -Force -ErrorAction SilentlyContinue`n"
     ps .= "    Remove-Item -LiteralPath $CancelFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    Remove-Item -LiteralPath $OtpFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    Remove-Item -LiteralPath $OtpPath -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    Remove-Item -LiteralPath $RefreshFlag -Force -ErrorAction SilentlyContinue`n"
     ps .= "    try { if ($BrowserProc -and $BrowserProc.HasExited) { Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue } } catch {}`n"
     ps .= "}`n"
     return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
 }
 
 UstawWidocznoscPolNL(pokaz) {
-    global poleNlEmail, poleNlUrl, poleNlStore, poleNlCode, nlEditsWidoczne
+    global poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, nlEditsWidoczne
     if (pokaz = nlEditsWidoczne) {
         return
     }
@@ -12912,20 +13011,23 @@ UstawWidocznoscPolNL(pokaz) {
         DllCall("ShowWindow", "ptr", poleNlEmail.Hwnd, "int", cmd)
         DllCall("ShowWindow", "ptr", poleNlUrl.Hwnd, "int", cmd)
         DllCall("ShowWindow", "ptr", poleNlStore.Hwnd, "int", cmd)
+        DllCall("ShowWindow", "ptr", poleNlConfirmCode.Hwnd, "int", cmd)
         DllCall("ShowWindow", "ptr", poleNlCode.Hwnd, "int", cmd)
         if pokaz {
             DopasujKontrolkiEdit()
             DllCall("RedrawWindow", "ptr", poleNlEmail.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
             DllCall("RedrawWindow", "ptr", poleNlUrl.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
             DllCall("RedrawWindow", "ptr", poleNlStore.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
+            DllCall("RedrawWindow", "ptr", poleNlConfirmCode.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
             DllCall("RedrawWindow", "ptr", poleNlCode.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
         }
     }
 }
 
 TikNewsletterFill() {
-    global nlAktKat, nlAktDomena, newsletterEmail, nlModStatus, nlModStatusKolor
+    global nlAktKat, nlAktDomena, newsletterEmail, nlModStatus, nlModStatusKolor, nlOstatniStan, nlSesjaAktywna, poleNlCode
     if (nlAktKat = "" || !DirExist(nlAktKat)) {
+        nlSesjaAktywna := false
         SetTimer(TikNewsletterFill, 0)
         return
     }
@@ -12935,29 +13037,32 @@ TikNewsletterFill() {
     }
     st := ""
     try st := Trim(FileRead(stPath, "UTF-8"))
-    if (st = "STARTING" || st = "") {
+    if (st = "" || st = "STARTING" || st = nlOstatniStan) {
+        return
+    }
+    nlOstatniStan := st
+
+    if (st = "CLOSED") {
+        nlSesjaAktywna := false
+        nlAktKat := ""
+        SetTimer(TikNewsletterFill, 0)
         return
     }
     if (st = "CAPTCHA") {
-        SetTimer(TikNewsletterFill, 0)
-        nlAktKat := ""
-        nlModStatus := "Wykryto CAPTCHA w " nlAktDomena " — dokończ zapis ręcznie w przeglądarce."
+        nlModStatus := "Wykryto CAPTCHA w " nlAktDomena " — dokończ ręcznie w oknie przeglądarki."
         nlModStatusKolor := 0xFFFBBF24
         LogujZdarzenie("WARN", "Newsletter: wykryto CAPTCHA w " nlAktDomena " — dokończ ręcznie w przeglądarce.")
         PokazHUD("Wykryto CAPTCHA — zapisz się ręcznie", 0xFFFBBF24)
         return
     }
     if (st = "NOT_FOUND") {
-        SetTimer(TikNewsletterFill, 0)
-        nlAktKat := ""
-        nlModStatus := "Nie znaleziono pola newslettera w " nlAktDomena " — zapisz się ręcznie i wklej kod."
+        nlModStatus := "Nie znaleziono pola e-mail — wpisz go ręcznie, potem kliknij „✓ Zaakceptowałem — odśwież”."
         nlModStatusKolor := 0xFFFBBF24
-        LogujZdarzenie("WARN", "Newsletter: nie znaleziono pola e-mail na " nlAktDomena)
-        PokazHUD("Brak formularza newslettera na stronie", 0xFFFBBF24)
+        LogujZdarzenie("WARN", "Newsletter: nie znaleziono pola e-mail na " nlAktDomena " (sesja nadal aktywna).")
+        PokazHUD("Brak automatycznego pola — zapisz się ręcznie", 0xFFFBBF24)
         return
     }
     if (st = "FOUND") {
-        SetTimer(TikNewsletterFill, 0)
         masked := MaskujEmail(newsletterEmail)
         ans := MsgBox("Znaleziono pole newslettera na " nlAktDomena ".`n`nCzy wpisać Twój e-mail (" masked ")?`nZgody marketingowe i przycisk Zapisz się potwierdzisz samodzielnie w oknie przeglądarki.", "Potwierdzenie newslettera", "YesNo Icon? 262144")
         if (ans = "Yes") {
@@ -12965,10 +13070,11 @@ TikNewsletterFill() {
             nlModStatus := "Wpisuję " masked " w " nlAktDomena "..."
             nlModStatusKolor := 0xFF38BDF8
             LogujZdarzenie("OK", "Newsletter: wpisuję " masked " w " nlAktDomena " (zgody zatwierdza użytkownik).")
-            SetTimer(TikNewsletterFill, 350)
         } else {
             try FileAppend("cancel", nlAktKat "\nl_cancel.flag", "UTF-8")
+            nlSesjaAktywna := false
             nlAktKat := ""
+            SetTimer(TikNewsletterFill, 0)
             nlModStatus := "Anulowano wpisanie e-maila."
             nlModStatusKolor := 0xFF94A3B8
             LogujZdarzenie("INFO", "Newsletter: anulowano wpisanie e-maila przez użytkownika.")
@@ -12976,31 +13082,120 @@ TikNewsletterFill() {
         return
     }
     if (st = "FILLED") {
-        SetTimer(TikNewsletterFill, 0)
         masked := MaskujEmail(newsletterEmail)
-        nlModStatus := "Wpisano " masked " — zatwierdź w oknie sklepu, odbierz maila i wklej kod powyżej."
+        nlModStatus := "Wpisano " masked " — zatwierdź w oknie sklepu, a potem kliknij „✓ Zaakceptowałem — odśwież”."
         nlModStatusKolor := 0xFF34D399
-        LogujZdarzenie("OK", "Newsletter: wpisano " masked " w " nlAktDomena ". Zatwierdź formularz w przeglądarce, odbierz maila i wklej kod.")
+        LogujZdarzenie("OK", "Newsletter: wpisano " masked " w " nlAktDomena ". Po akceptacji kliknij Odśwież lub wpisz kod potwierdzenia.")
         PokazHUD("Wpisano e-mail — zatwierdź w oknie sklepu", 0xFF34D399)
-        nlAktKat := ""
         return
     }
-    if (SubStr(st, 1, 4) = "ERR:" || st = "CANCELLED") {
-        SetTimer(TikNewsletterFill, 0)
-        nlAktKat := ""
-        if (SubStr(st, 1, 4) = "ERR:") {
-            nlModStatus := "Błąd asystenta newslettera: " st
-            nlModStatusKolor := 0xFFF43F5E
-            LogujZdarzenie("ERR", "Newsletter helper: " st)
+    if (SubStr(st, 1, 11) = "OTP_FILLED:") {
+        nlModStatus := "Wpisano kod potwierdzający w oknie sklepu — kliknij potwierdzenie, potem „✓ Zaakceptowałem — odśwież”."
+        nlModStatusKolor := 0xFF34D399
+        LogujZdarzenie("OK", "Newsletter: wpisano kod potwierdzający w formularzu " nlAktDomena ".")
+        PokazHUD("Wpisano kod potwierdzający", 0xFF34D399)
+        return
+    }
+    if (SubStr(st, 1, 14) = "OTP_NOT_FOUND:") {
+        nlModStatus := "Nie znaleziono pola na kod potwierdzający — kliknij w nie ręcznie i wklej kod."
+        nlModStatusKolor := 0xFFFBBF24
+        LogujZdarzenie("WARN", "Newsletter: nie znaleziono pola kodu potwierdzającego w " nlAktDomena ".")
+        PokazHUD("Nie znaleziono pola na kod weryfikacji", 0xFFFBBF24)
+        return
+    }
+    if (SubStr(st, 1, 10) = "REFRESHED:") {
+        parts := StrSplit(st, ":")
+        wCode := (parts.Length >= 3) ? Trim(parts[3]) : ""
+        if (wCode != "") {
+            try poleNlCode.Value := wCode
+            nlModStatus := "Odświeżono " nlAktDomena " — wykryto kod na stronie: " wCode " (kliknij Dodaj i sprawdź!)"
+            nlModStatusKolor := 0xFF34D399
+            LogujZdarzenie("OK", "Newsletter: po odświeżeniu wykryto kod " wCode " na " nlAktDomena ".")
+            PokazHUD("Wykryto kod: " wCode, 0xFF34D399)
+        } else {
+            nlModStatus := "Odświeżono " nlAktDomena ". Sprawdź pocztę (↗ Otwórz pocztę) i wklej kod rabatowy w pkt 3."
+            nlModStatusKolor := 0xFF38BDF8
+            LogujZdarzenie("INFO", "Newsletter: odświeżono stronę " nlAktDomena " (brak kodu wprost na stronie).")
+            PokazHUD("Strona odświeżona — sprawdź pocztę", 0xFF38BDF8)
         }
+        return
+    }
+    if (SubStr(st, 1, 4) = "ERR:") {
+        nlSesjaAktywna := false
+        nlAktKat := ""
+        SetTimer(TikNewsletterFill, 0)
+        nlModStatus := "Błąd asystenta newslettera: " st
+        nlModStatusKolor := 0xFFF43F5E
+        LogujZdarzenie("ERR", "Newsletter helper: " st)
+    }
+}
+
+WyslijKodPotwierdzeniaNewsletter() {
+    global nlAktKat, nlSesjaAktywna, poleNlConfirmCode, nlModStatus, nlModStatusKolor
+    if (!nlSesjaAktywna || nlAktKat = "" || !DirExist(nlAktKat)) {
+        nlModStatus := "Najpierw kliknij „Wypełnij newsletter”, aby otworzyć okno sklepu."
+        nlModStatusKolor := 0xFFFBBF24
+        OdtworzDzwiekUI("warn")
+        return
+    }
+    otp := Trim(poleNlConfirmCode.Value)
+    if (StrLen(otp) < 2 || StrLen(otp) > 32) {
+        nlModStatus := "Wpisz kod potwierdzający otrzymany w mailu (np. 482910)."
+        nlModStatusKolor := 0xFFF43F5E
+        OdtworzDzwiekUI("warn")
+        return
+    }
+    fO := 0
+    try {
+        fO := FileOpen(nlAktKat "\nl_otp.txt", "w", "UTF-8-RAW")
+        fO.Write(otp)
+        fO.Close(), fO := 0
+        FileAppend("otp", nlAktKat "\nl_otp.flag", "UTF-8")
+        try poleNlConfirmCode.Value := ""
+        nlModStatus := "Wysyłam kod potwierdzający do okna sklepu..."
+        nlModStatusKolor := 0xFF38BDF8
+        OdtworzDzwiekUI("click")
+    } catch as err {
+        if IsObject(fO) {
+            try fO.Close()
+        }
+        nlModStatus := "Błąd przekazania kodu: " err.Message
+        nlModStatusKolor := 0xFFF43F5E
+    }
+}
+
+PotwierdzIOdswiezNewsletter() {
+    global nlAktKat, nlAktDomena, nlSesjaAktywna, nlRefreshSeq, nlModStatus, nlModStatusKolor
+    if (!nlSesjaAktywna || nlAktKat = "" || !DirExist(nlAktKat)) {
+        nlModStatus := "Najpierw uruchom sesję newslettera przyciskiem „Wypełnij newsletter”."
+        nlModStatusKolor := 0xFFFBBF24
+        OdtworzDzwiekUI("warn")
+        return
+    }
+    ans := MsgBox("Czy zaakceptowałeś już rejestrację do newslettera w oknie sklepu " nlAktDomena " (zgody / link lub kod z maila)?`n`nKliknij TAK, aby odświeżyć stronę sklepu i sprawdzić, czy pojawił się kod powitalny.", "Potwierdzenie newslettera", "YesNo Icon? 262144")
+    if (ans != "Yes") {
+        nlModStatus := "OK — dokończ rejestrację w oknie sklepu, a potem kliknij „✓ Zaakceptowałem — odśwież”."
+        nlModStatusKolor := 0xFF94A3B8
+        return
+    }
+    nlRefreshSeq += 1
+    try {
+        FileAppend(String(nlRefreshSeq), nlAktKat "\nl_refresh.flag", "UTF-8")
+        nlModStatus := "Odświeżam stronę " nlAktDomena " i szukam kodu powitalnego..."
+        nlModStatusKolor := 0xFF38BDF8
+        OdtworzDzwiekUI("check")
+        PokazHUD("Odświeżam " nlAktDomena "...", 0xFF38BDF8)
+    } catch as err {
+        nlModStatus := "Błąd odświeżania: " err.Message
+        nlModStatusKolor := 0xFFF43F5E
     }
 }
 
 OtworzModalNewsletter() {
-    global oknoOtwarte, oknoZminimalizowane, poleSklep, poleNlEmail, poleNlUrl, poleNlStore, poleNlCode
+    global oknoOtwarte, oknoZminimalizowane, poleSklep, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode
     global modalTryb, modalZamykanie, modalAnim, modalHoverId, modalHoverAnim, ostatniInterwalAnim
     global newsletterEmail, newsletterWebmail, newsletterWebmailUrl, optNewsletterAssist
-    global nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor, aktualnySklep
+    global nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor, aktualnySklep, nlSesjaAktywna
 
     if (!oknoOtwarte || oknoZminimalizowane) {
         PokazOknoPlynnie(true)
@@ -13020,10 +13215,14 @@ OtworzModalNewsletter() {
         poleNlEmail.Value := newsletterEmail
         poleNlUrl.Value := (newsletterWebmail = "custom") ? newsletterWebmailUrl : PobierzUrlWebmail(newsletterWebmail)
         poleNlStore.Value := defDom
+        poleNlConfirmCode.Value := ""
         poleNlCode.Value := ""
     }
 
-    if (newsletterEmail != "") {
+    if nlSesjaAktywna {
+        nlModStatus := "Sesja newslettera jest aktywna — wpisz kod z maila (pkt 2) lub kliknij Odśwież."
+        nlModStatusKolor := 0xFF38BDF8
+    } else if (newsletterEmail != "") {
         nlModStatus := "Zapisano szyfrowany e-mail (DPAPI): " MaskujEmail(newsletterEmail)
         nlModStatusKolor := 0xFF34D399
     } else {
@@ -13088,7 +13287,7 @@ ZapiszModalNewsletter(pokazHud := true) {
 
 UruchomAsystentaNewsletterGdi() {
     global newsletterEmail, optNewsletterAssist, nlModAssist, nlModStatus, nlModStatusKolor
-    global poleNlStore, nlAktKat, nlAktPid, nlAktDomena
+    global poleNlStore, nlAktKat, nlAktPid, nlAktDomena, nlOstatniStan, nlSesjaAktywna
     if !ZapiszModalNewsletter(false) {
         return
     }
@@ -13127,6 +13326,8 @@ UruchomAsystentaNewsletterGdi() {
     }
     nlAktKat := A_Temp "\PCF_Newsletter_" A_TickCount
     nlAktDomena := sInfo.domain
+    nlOstatniStan := ""
+    nlSesjaAktywna := true
     try DirCreate(nlAktKat)
     jTxt := '{"store_url":"' JsonEscape(sInfo.storeUrl) '","browser":"' JsonEscape(przeglExe) '","email":"' JsonEscape(newsletterEmail) '"}'
     fJ := 0, fP := 0
@@ -13139,12 +13340,13 @@ UruchomAsystentaNewsletterGdi() {
         fP.Close(), fP := 0
         nlAktPid := 0
         Run('powershell.exe -NoProfile -WindowStyle Hidden -File "' nlAktKat '\newsletter_fill.ps1"', , "Hide", &nlAktPid)
-        nlModStatus := "Szukam pola newslettera w " sInfo.domain "..."
+        nlModStatus := "Szukam pola newslettera w " sInfo.domain "... Po akceptacji kliknij „✓ Zaakceptowałem — odśwież”."
         nlModStatusKolor := 0xFF38BDF8
         LogujZdarzenie("INFO", "Newsletter: otwieram " sInfo.domain " w przeglądarce w poszukiwaniu formularza...")
         PokazHUD("Szukam pola newslettera w " sInfo.domain "...", 0xFF38BDF8)
         SetTimer(TikNewsletterFill, 350)
     } catch as err {
+        nlSesjaAktywna := false
         if IsObject(fJ) {
             try fJ.Close()
         }
@@ -13218,4 +13420,3 @@ DodajISprawdzKodZMailaGdi() {
     ZamknijModalOverlay(false, true)
     RozpocznijWeryfikacje([kod])
 }
-

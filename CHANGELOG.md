@@ -2,6 +2,13 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.5.5 (2026-12-30)
+### Interaktywne potwierdzanie newslettera (kod z maila + odświeżanie strony)
+- **Nowy krok 2 w szklanym modalu GDI+ `Newsletter i E-mail` (`660×612`):**
+  - Pole **„Kod weryfikacji rejestracji”** (`poleNlConfirmCode`) + przycisk **`Wpisz kod`** — przekazuje kod potwierdzający z maila (OTP/aktywacji) przez tymczasowy `nl_otp.txt` (kasowany natychmiast po odczytaniu!) i wpisuje go natywnie przez CDP w widocznym oknie sklepu (`$JsNlFindOtp`).
+  - Przycisk **`✓ Zaakceptowałem — odśwież`** — pyta użytkownika, czy zaakceptował już rejestrację do newslettera, a po kliknięciu **Tak** odświeża stronę sklepu (`Page.reload`, `ignoreCache: true`) i skanuje ją pod kątem wyświetlonego kodu powitalnego (`$JsNlScanWelcomeCode`); jeśli znajdzie kod, automatycznie wstawia go do pola **`3. Kod rabatowy`**.
+- **Żywa sesja `newsletter_fill.ps1`:** przeglądarka pozostaje otwarta po wpisaniu e-maila (`Sesja aktywna`), obsługując wielokrotne wpisanie kodu potwierdzającego oraz odświeżanie strony (deduplikacja stanów `nlOstatniStan` i licznik `nlRefreshSeq`). Bez omijania CAPTCHA, bez hasła do poczty.
+
 ## v2.5.0 (2026-12-30)
 ### Naprawa dodawania produktów do koszyka + nowy szklany modal GDI+ + klikalne źródła
 - **Naprawa dodawania produktów do koszyka (`empik.com` i inne duże sklepy):**
