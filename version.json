@@ -1,8 +1,8 @@
 {
-  "version": "2.4.5",
-  "tag": "v2.4.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.4.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.4.5.ahk",
-  "sha256": "f4a7472493176c654595bd97fe42af247a20280037ae7651941552d65d2d93b8",
-  "changelog": "v2.4.5: Weryfikacja kodow wedlug pelnych regul regulaminu (nonSaleOnly z wyborem produktow full-price, memberOnly, paymentMethod, excludeNote, maxDiscount, firstOrder, weryfikowane minItems, walutowe minSpend do 10 iteracji i uczciwe werdykty condition_not_met) + nowy modul E-mail / Newsletter (e-mail szyfrowany Windows DPAPI bez przechowywania hasla, 1-klik otwarcie poczty, asystowane wypelnianie formularza z jawnym potwierdzeniem uzytkownika, wklejenie kodu z maila i natychmiastowy test w koszyku)."
+  "version": "2.5.0",
+  "tag": "v2.5.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.5.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.5.0.ahk",
+  "sha256": "cf6f8a7748f0a32285d2267cb67a2938293cfa6658cf0640ac5b775d3590cd76",
+  "changelog": "v2.5.0: Naprawione automatyczne dodawanie produktow do koszyka (np. empik.com: wykrywanie realnych URL-i produktow przed banerami wyprzedazy, 2-etapowa nawigacja, data-ta add-to-cart i aria-label koszyka), nowy szklany modal GDI+ Liquid Glass Bento dla Newsletter i E-mail (zastepuje biale przyciski Win32, glass pills dostawcow poczty, zero ucietego tekstu, zero hasla), klikalne zrodlo kodu (↗ otwiera strone zrodla) oraz wyrazne kopiowanie kodu kliknieciem (⧉)."
 }

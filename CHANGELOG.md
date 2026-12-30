@@ -2,6 +2,18 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.5.0 (2026-12-30)
+### Naprawa dodawania produktów do koszyka + nowy szklany modal GDI+ + klikalne źródła
+- **Naprawa dodawania produktów do koszyka (`empik.com` i inne duże sklepy):**
+  - `$JsFindProd` rozpoznaje teraz w pierwszej kolejności **rzeczywiste adresy kart produktów** (`,p\d{5,}` Empik, `/p/\d+` x-kom, `.bhtml` RTV Euro AGD, `/dp/` Amazon, `/oferta/` Allegro, `-p-\d+` Notino/Sephora/Hebe, `/produkt/`, `/t/`, `-\d{5,}\.html`), pomijając banery `/wyprzedaz`, `/promocje`, kategorie, abonamenty (`empik-go`) i karty podarunkowe.
+  - Dodano **2-etapową nawigację w `worker.ps1`**: jeśli pierwsza strona była listą/kategorią bez przycisku zakupu, automat wchodzi dalej na realną kartę produktu i dopiero dodaje go do koszyka.
+  - Rozszerzono `$JsAddCart` o `data-ta="add-to-cart-btn"` / `dodaj do kosza` oraz `$JsGoCart` o `aria-label` i `data-ta*="shopping-cart"`.
+- **Nowy modal GDI+ Liquid Glass Bento dla `Newsletter i E-mail`:**
+  - Całkowicie zastąpiono stare systemowe okno Win32 (białe przyciski, biały ComboBox, ucięty tekst i zielona ikona `H`) spójnym, animowanym oknem **GDI+ Liquid Glass Bento** z poświatą obrysu (dodana również w modalach AI/Motyw), ikoną nagłówka, pigułką statusu `DPAPI: Zapisano`, szklanymi przyciskami wyboru poczty, ciemnymi bezramkowymi polami `Edit` i zerowym ucięciem tekstu. Nadal bez hasła i bez logowania IMAP.
+- **Kopiowanie kodu + przejście do źródła jednym kliknięciem:**
+  - Pigułka kodu zawiera teraz ikonę **`⧉`** — kliknięcie kopiuje kod do schowka (z logiem i banerem HUD).
+  - Pasek źródła zamieniony na klikalną pigułkę **`↗ Nazwa źródła`** — kliknięcie otwiera w przeglądarce dokładną stronę, z której pochodzi kod (walidacja HTTPS/SSRF). Dodatkowe opisy z duplikatów przeniesiono na osobny przycisk **`Opisy ▾`**.
+
 ## v2.4.5 (2026-12-30)
 ### Weryfikacja według pełnych reguł kodu + moduł Newsletter / E-mail (bez hasła)
 - **Rozbudowany analizator regulaminu (`AnalizujWarunkiKodu`):** wykrywa teraz także `memberOnly` (klub, zalogowani, Smart, Premium), `paymentMethod` (`BLIK`, `PayPo`, `Visa`, `Mastercard`, `Apple Pay`, `Google Pay`, `Klarna`, `Twisto`, `PayPal`), `excludeNote` (`z wyłączeniem ...`, `nie dotyczy ...`), `maxDiscount` (`maks. do ...`) oraz szersze wzorce `minSpend` (`co najmniej`, `od kwoty`, `minimum purchase`), `minItems` (`2za1`, `3za2`, `2+ szt`), `firstOrder` i `nonSaleOnly` (`bez wyprzedaży`, `full-price`). Zwiększono zachowany kontekst opisu do `300` znaków.

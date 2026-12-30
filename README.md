@@ -4,7 +4,7 @@
 
 <br/><br/>
 
-<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.4.5" height="32"/></a>
+<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.5.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/windows.png" alt="Windows 10 / 11" height="32"/></a>
 <a href="https://www.autohotkey.com/"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/autohotkey.png" alt="AutoHotkey v2.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/releases.png" alt="GitHub Releases" height="32"/></a>
@@ -31,10 +31,10 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Jak działa silnik v2.4.5?
+## Jak działa silnik v2.5.0?
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.4.5" width="100%"/>
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.5.0" width="100%"/>
 </p>
 
 ## Co potrafi aplikacja?
@@ -67,10 +67,11 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Wynik weryfikacji na żywo (silnik v2.3.0+ / v2.4.5)
+## Wynik weryfikacji na żywo (silnik v2.3.0+ / v2.5.0)
 
 - **notino.pl (`SALE`):** automatyczne wyszukanie perfum, dodanie do koszyka i realne obniżenie ceny z **`268,50 zł`** do **`214,80 zł`** (**`-53,70 zł` / `-20%`**). Testowy kod `PCFZZZTEST999` poprawnie oznaczony jako `NIE DZIAŁA` (`Nie rozpoznano tego kodu`).
 - **x-kom.pl (`30NASM370D`):** automatyczne zamknięcie banera cookies, wyszukanie `silver monkey`, dodanie produktu do koszyka i realne obniżenie ceny z **`119,00 zł`** do **`83,30 zł`** (**`-35,70 zł` / `-30%`**), a następnie czyste usunięcie kodu.
+- **empik.com (`PCFZZZTEST999` — test końcowy v2.5.0):** automatyczne znalezienie prawdziwej karty produktu (pominięcie banerów `/wyprzedaz`), **dodanie produktu do koszyka (`Samsung Galaxy S26 5G`, `3079,90 zł`)**, przejście do koszyka, otwarcie panelu `Kody i kupony` i wpisanie kodu w `22 s` *(uwaga: przycisk `Dodaj` dla gościa bez logowania może pozostać nieaktywny — sklep wyświetla komunikat „Zaloguj się lub załóż konto”)*.
 - **Kody odrzucone / testowe (`50OD500LJH0N`, `PCFZZZTEST999`):** poprawnie wykryty komunikat sklepu `Nie aktywowano kodu. Sprawdź poprawność kodu.` (status `NIE DZIAŁA`).
 - **Uczciwość wyników:** kody nieprzetestowane nigdy nie dostają statusu `DZIAŁA`; kody `app-only`, jednorazowe i z newslettera są automatycznie oznaczane oraz pozycjonowane niżej niż uniwersalne kody webowe. Gdy sklep wymaga wyboru rozmiaru lub blokuje przeglądarkę w tle, aplikacja zgłasza `WYMAGA AKCJI` (bez omijania CAPTCHA).
 
@@ -100,7 +101,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 1. Zainstaluj **[AutoHotkey v2.0](https://www.autohotkey.com/)** (i opcjonalnie **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**).
 2. Rozpakuj paczkę i uruchom **`Zbuduj_EXE_i_Instalator.bat`** (automatycznie wykrywa `Ahk2Exe.exe`, `AutoHotkey64.exe` oraz lokalny plik `promo_codes_finder.ico`).
-3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.4.5.exe` oraz `Output\Promo_Codes_Finder_Setup_2.4.5.exe`.
+3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.5.0.exe` oraz `Output\Promo_Codes_Finder_Setup_2.5.0.exe`.
 
 </details>
 
@@ -113,8 +114,8 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików (bez `.ico`
 
 | Plik | Rola |
 | :--- | :--- |
-| `Promo Codes Finder 2.4.5.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
-| `Promo_Codes_Finder_Installer_2.4.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Promo Codes Finder 2.5.0.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
+| `Promo_Codes_Finder_Installer_2.5.0.iss` | Skrypt instalatora Inno Setup 6 (PL) |
 | `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
 | `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
 | `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
