@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.4.0"
+APP_VERSION := "2.4.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -118,6 +118,14 @@ optAutoUpdate := true
 optAutostart := false
 optHud := true
 optDzwiekiUI := true
+newsletterEmail := ""
+newsletterWebmail := "gmail" ; "gmail", "outlook", "wp", "onet", "interia", "proton", "custom"
+newsletterWebmailUrl := ""
+optNewsletterAssist := false
+nlGui := 0
+nlAktKat := ""
+nlAktPid := 0
+nlAktDomena := ""
 optMotyw := "aurora" ; "aurora", "emerald", "crimson", "arctic", "custom"
 customAccent1 := 0xFFEC4899
 customAccent2 := 0xFF22D3EE
@@ -267,6 +275,7 @@ A_TrayMenu.Add(menuUpdSrc, (*) => PrzelaczZrodloAktualizacji())
 A_TrayMenu.Add(menuAutostart, (*) => PrzelaczOpcje("autostart"))
 A_TrayMenu.Add()
 A_TrayMenu.Add("Konfiguracja silnika AI...", (*) => OtworzKonfiguratorAI())
+A_TrayMenu.Add("Newsletter i e-mail...", (*) => OtworzModalNewsletter())
 A_TrayMenu.Add("Kreator własnego motywu...", (*) => OtworzKreatorMotywu())
 A_TrayMenu.Add("Sprawdź aktualizacje", (*) => SprawdzAktualizacje(true))
 A_TrayMenu.Add("Zmień folder aktualizacji", (*) => WybierzFolderAktualizacjiGUI())
@@ -415,7 +424,7 @@ animTgl := Map(
 )
 
 animHover := Map(
-    "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnAiConfig", 0.0,
+    "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnNewsletter", 0.0, "btnAiConfig", 0.0,
     "navDeep", 0.0, "navAutoUpd", 0.0,
     "btnMin", 0.0, "btnMax", 0.0, "btnCloseBg", 0.0, "btnKill", 0.0,
     "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
@@ -2710,13 +2719,16 @@ OdszyfrujDPAPI(b64) {
 }
 
 SanityzujSekrety(tekst) {
-    global aiApiKey
+    global aiApiKey, newsletterEmail
     s := String(tekst)
     if (s = "") {
         return ""
     }
     if (aiApiKey != "" && StrLen(aiApiKey) >= 6) {
         s := StrReplace(s, aiApiKey, "[UKRYTY_KLUCZ]")
+    }
+    if (newsletterEmail != "" && InStr(newsletterEmail, "@")) {
+        s := StrReplace(s, newsletterEmail, MaskujEmail(newsletterEmail))
     }
     s := RegExReplace(s, "i)(Authorization\s*:\s*Bearer\s+)[^\s\x22\x27]+", "$1[UKRYTO]")
     s := RegExReplace(s, "i)(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}", "$1[UKRYTO]")
@@ -3419,6 +3431,10 @@ AnalizujWarunkiKodu(opis, kod := "") {
         singleUse: false,
         firstOrder: false,
         nonSaleOnly: false,
+        memberOnly: false,
+        paymentMethod: "",
+        excludeNote: "",
+        maxDiscount: "",
         expiry: "",
         expiryYmd: 0,
         isExpired: false,
@@ -3466,7 +3482,7 @@ AnalizujWarunkiKodu(opis, kod := "") {
     }
 
     curMap := Map("zł", "PLN", "zl", "PLN", "pln", "PLN", "€", "EUR", "eur", "EUR", "$", "USD", "usd", "USD", "£", "GBP", "gbp", "GBP")
-    if RegExMatch(low, "(?<![a-ząćęłńóśźż])(?:min\.?|minimum|powyżej|powyzej|od|za\s+min\.?|przy\s+zakupach\s+(?:za|od|powyżej)|orders?\s+over|spend\s+at\s+least|min\.\s*kwota|wartości\s+min\.?|minimalna\s+wartość\s+zamówienia\s*:?)\s*(\d{1,5}(?:[.,]\d{1,2})?)(?!\s*%|\s*(?:produkt|szt|item|artyk))\s*(zł|pln|zl|eur|€|\$|usd|gbp|£)?", &mMin) {
+    if RegExMatch(low, "(?<![a-ząćęłńóśźż])(?:min\.?|minimum|co\s+najmniej|powyżej|powyzej|od\s+kwoty|od|za\s+min\.?|za\s+minimum|na\s+zakupy\s+(?:za|od|powyżej)|wartość\s+koszyka\s+(?:min\.?|od|powyżej)|przekroczy|przy\s+zakupach\s+(?:za|od|powyżej)|minimum\s+purchase|min\s+spend|orders?\s+over|spend\s+at\s+least|spend|min\.\s*kwota|wartości\s+min\.?|minimalna\s+wartość\s+zamówienia\s*:?)\s*(\d{1,5}(?:[.,]\d{1,2})?)(?!\s*%|\s*(?:produkt|szt|item|artyk))\s*(zł|pln|zl|eur|€|\$|usd|gbp|£)?", &mMin) {
         val := Number(StrReplace(mMin[1], ",", "."))
         if (val >= 10 && val <= 50000) {
             cRaw := (mMin[2] != "") ? StrLower(mMin[2]) : "pln"
@@ -3482,11 +3498,11 @@ AnalizujWarunkiKodu(opis, kod := "") {
         }
     }
 
-    if RegExMatch(low, "(?:drugi\s+produkt|2\s+produkt|2\s+szt|min\.?\s*2\s+rzecz|przy\s+zakupie\s+2|buy\s+2|2\+\s*items|2\s+items|dwóch\s+produktów)") {
+    if RegExMatch(low, "(?:drugi\s+produkt|2\s*za\s*1|2\+\s*szt|2\s+sztuk|2\s+produkt|2\s+szt|min\.?\s*2\s+(?:szt|rzecz)|przy\s+zakupie\s+(?:2|dwóch)|w\s+zestawie\s+2|buy\s+2|2\+\s*items|2\s+items|dwóch\s+produktów)") {
         req.minItems := 2
-    } else if RegExMatch(low, "(?:trzeci\s+produkt|3\s+produkt|3\s+szt|przy\s+zakupie\s+3|buy\s+3|3\+\s*items|trzech\s+produktów|trzy\s+różne\s+produkty)") {
+    } else if RegExMatch(low, "(?:trzeci\s+produkt|3\s*za\s*2|3\+\s*szt|3\s+sztuk|3\s+produkt|3\s+szt|min\.?\s*3\s+(?:szt|rzecz)|przy\s+zakupie\s+(?:3|trzech)|buy\s+3|3\+\s*items|trzech\s+produktów|trzy\s+różne\s+produkty)") {
         req.minItems := 3
-    } else if RegExMatch(low, "(?:min\.?|minimum|co\s+najmniej|przy\s+zakupie)\s*(\d)\s*(?:produkt|sztuk|artyk|items?)", &mQty) {
+    } else if RegExMatch(low, "(?:min\.?|minimum|co\s+najmniej|przy\s+zakupie|buy)\s*(\d)\s*(?:produkt|sztuk|szt\.?|artyk|items?)", &mQty) {
         req.minItems := Clamp(Integer(mQty[1]), 1, 6)
     }
 
@@ -3529,11 +3545,23 @@ AnalizujWarunkiKodu(opis, kod := "") {
     if RegExMatch(low, "(?:jednorazow|indywidualn|unikaln|osobist|przypisan\w+\s+do\s+konta|single[- ]use|one[- ]time\s+code|unique\s+code|personal\s+code)") {
         req.singleUse := true
     }
-    if (InStr(low, "pierwsze zamówienie") || InStr(low, "pierwszy zakup") || InStr(low, "nowi klienci") || InStr(low, "nowych klientów") || InStr(low, "first order") || InStr(low, "new customers")) {
+    if (RegExMatch(low, "(?:pierwsz\w+\s+zamówieni|pierwsz\w+\s+zakup|nowi\s+klienci|nowych\s+klientów|dla\s+nowych|po\s+rejestracji|first\s+order|new\s+customers?|new\s+members?)")) {
         req.firstOrder := true
     }
-    if (InStr(low, "nieprzecenion") || InStr(low, "pełnowartościow") || InStr(low, "full-price") || InStr(low, "regular price")) {
+    if (RegExMatch(low, "(?:nieprzecenion|pełnowartościow|produkty\s+regularne|bez\s+wyprzedaży|z\s+wyłączeniem\s+promocji|full[- ]price|regular\s+price|excludes?\s+sale)")) {
         req.nonSaleOnly := true
+    }
+    if (RegExMatch(low, "(?:dla\s+zalogowanych|członk[oó]w\s+klubu|klubowicz|ccc\s+klub|modivo\s+club|zalando\s+plus|empik\s+premium|allegro\s+smart|loyalty\s+program|members?\s+only|logged[- ]in\s+users?)")) {
+        req.memberOnly := true
+    }
+    if RegExMatch(low, "(?<!\w)(blik|paypo|visa|mastercard|apple\s+pay|google\s+pay|klarna|twisto|paypal)(?!\w)", &mPay) {
+        req.paymentMethod := StrUpper(mPay[1])
+    }
+    if RegExMatch(low, "(?:z\s+wyłączeniem|nie\s+dotyczy|excludes?)\s+([^|.,;]{3,60})", &mEx) {
+        req.excludeNote := Trim(mEx[1])
+    }
+    if RegExMatch(low, "(?:maks\.?\s*(?:rabat\s*)?(?:do\s+)?|do\s+maksymalnie\s+|up\s+to\s+)(\d{1,5}(?:[.,]\d{1,2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))", &mMax) {
+        req.maxDiscount := Trim(mMax[1])
     }
 
     dt := ParsujDateWaznosci(opis)
@@ -3565,10 +3593,25 @@ AnalizujWarunkiKodu(opis, kod := "") {
         kroki.Push("Osiągnij wartość koszyka ≥ " Round(req.minSpend) " " req.minSpendCurrency)
     }
     if req.nonSaleOnly {
-        kroki.Push("Preferuj produkty nieprzecenione")
+        kroki.Push("Wybieraj wyłącznie produkty nieprzecenione (full-price)")
+    }
+    if req.firstOrder {
+        kroki.Push("Warunek: tylko na pierwsze zamówienie / dla nowych klientów")
+    }
+    if req.memberOnly {
+        kroki.Push("Warunek: wymaga logowania / członkostwa w klubie sklepu")
+    }
+    if (req.paymentMethod != "") {
+        kroki.Push("Warunek płatności: " req.paymentMethod)
+    }
+    if (req.maxDiscount != "") {
+        kroki.Push("Maks. rabat według regulaminu: " req.maxDiscount)
+    }
+    if (req.excludeNote != "") {
+        kroki.Push("Wykluczenia: " req.excludeNote)
     }
     if req.requiresNewsletter {
-        kroki.Push("Uwaga: kod może wymagać zapisu do newslettera")
+        kroki.Push("Wymaga zapisu na newsletter (użyj przycisku E-mail)")
     }
     if req.requiresApp {
         kroki.Push("Uwaga: kod oznaczony jako do aplikacji mobilnej")
@@ -3630,7 +3673,7 @@ OczyscOpisKodu(opis) {
     t := RegExReplace(t, "i)Twój\s+kod\s+do\s+[^.]{1,50}?Kod\s+możesz\s+skopiować\s+ręcznie\.?(?:\s*Wklej\s+go\s+[^.]{1,80}\.?)?", "")
     t := RegExReplace(t, "^[>\s✂️•|–-]+", "")
     t := OczyscTekst(t)
-    return Trim(SubStr(t, 1, 240), " -–|•:>.")
+    return Trim(SubStr(t, 1, 300), " -–|•:>.")
 }
 
 PolaczDuplikatyKodow(rawItems, brandSlug := "") {
@@ -3786,10 +3829,25 @@ PolaczDuplikatyKodow(rawItems, brandSlug := "") {
                 kroki.Push("Osiągnij wartość koszyka ≥ " Round(reqs.minSpend) " " reqs.minSpendCurrency)
             }
             if reqs.nonSaleOnly {
-                kroki.Push("Preferuj produkty nieprzecenione")
+                kroki.Push("Wybieraj wyłącznie produkty nieprzecenione (full-price)")
+            }
+            if reqs.firstOrder {
+                kroki.Push("Warunek: tylko na pierwsze zamówienie / dla nowych klientów")
+            }
+            if reqs.memberOnly {
+                kroki.Push("Warunek: wymaga logowania / członkostwa w klubie sklepu")
+            }
+            if (reqs.paymentMethod != "") {
+                kroki.Push("Warunek płatności: " reqs.paymentMethod)
+            }
+            if (reqs.maxDiscount != "") {
+                kroki.Push("Maks. rabat według regulaminu: " reqs.maxDiscount)
+            }
+            if (reqs.excludeNote != "") {
+                kroki.Push("Wykluczenia: " reqs.excludeNote)
             }
             if reqs.requiresNewsletter {
-                kroki.Push("Uwaga: kod może wymagać zapisu do newslettera")
+                kroki.Push("Wymaga zapisu na newsletter (użyj przycisku E-mail)")
             }
             if reqs.requiresApp {
                 kroki.Push("Uwaga: kod oznaczony jako do aplikacji mobilnej")
@@ -3955,10 +4013,25 @@ FormatujSuroweKody(rawItems, brandSlug := "") {
                 kroki.Push("Osiągnij wartość koszyka ≥ " Round(reqs.minSpend) " " reqs.minSpendCurrency)
             }
             if reqs.nonSaleOnly {
-                kroki.Push("Preferuj produkty nieprzecenione")
+                kroki.Push("Wybieraj wyłącznie produkty nieprzecenione (full-price)")
+            }
+            if reqs.firstOrder {
+                kroki.Push("Warunek: tylko na pierwsze zamówienie / dla nowych klientów")
+            }
+            if reqs.memberOnly {
+                kroki.Push("Warunek: wymaga logowania / członkostwa w klubie sklepu")
+            }
+            if (reqs.paymentMethod != "") {
+                kroki.Push("Warunek płatności: " reqs.paymentMethod)
+            }
+            if (reqs.maxDiscount != "") {
+                kroki.Push("Maks. rabat według regulaminu: " reqs.maxDiscount)
+            }
+            if (reqs.excludeNote != "") {
+                kroki.Push("Wykluczenia: " reqs.excludeNote)
             }
             if reqs.requiresNewsletter {
-                kroki.Push("Uwaga: kod może wymagać zapisu do newslettera")
+                kroki.Push("Wymaga zapisu na newsletter (użyj przycisku E-mail)")
             }
             if reqs.requiresApp {
                 kroki.Push("Uwaga: kod oznaczony jako do aplikacji mobilnej")
@@ -4111,7 +4184,7 @@ WyciagnijKodyZHtml(htmlText, sourceUrl, sourceName, brandSlug := "", storeInfo :
         seenLocal[kod] := true
         found.Push({
             code: kod,
-            description: SubStr(cleanOpis, 1, 260),
+            description: SubStr(cleanOpis, 1, 300),
             sourceUrl: sourceUrl,
             sourceName: sourceName,
             sourceTier: sourceTier,
@@ -6276,7 +6349,8 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
     for i, c in cele {
         req := c.requirements
         jsonJobs .= (i > 1 ? "," : "")
-        jsonJobs .= '{"idx":' i ',"code":"' JsonEscape(c.code) '","category":"' JsonEscape(req.category) '","keyword":"' JsonEscape(req.searchKeyword) '","min_items":' req.minItems ',"min_spend":' Format("{:.2f}", req.minSpend) ',"requires_app":' (req.requiresApp ? "true" : "false") '}'
+        uSup := (c.HasProp("userSupplied") && c.userSupplied)
+        jsonJobs .= '{"idx":' i ',"code":"' JsonEscape(c.code) '","category":"' JsonEscape(req.category) '","keyword":"' JsonEscape(req.searchKeyword) '","min_items":' req.minItems ',"min_spend":' Format("{:.2f}", req.minSpend) ',"min_spend_cur":"' JsonEscape(req.minSpendCurrency) '","requires_app":' (req.requiresApp ? "true" : "false") ',"requires_newsletter":' (req.requiresNewsletter ? "true" : "false") ',"single_use":' (req.singleUse ? "true" : "false") ',"first_order":' (req.firstOrder ? "true" : "false") ',"non_sale_only":' (req.nonSaleOnly ? "true" : "false") ',"member_only":' (req.memberOnly ? "true" : "false") ',"payment_method":"' JsonEscape(req.paymentMethod) '","free_shipping":' (req.freeShipping ? "true" : "false") ',"exclude_note":"' JsonEscape(req.excludeNote) '","user_supplied":' (uSup ? "true" : "false") '}'
     }
     jsonJobs .= "]}"
 
@@ -6726,6 +6800,25 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "`n"
+    ps .= "$JsFindProdFullPrice = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var bad=/(login|register|konto|cart|koszyk|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$|wyprzedaz|wyprzedaż|outlet|sale)/i;`n"
+    ps .= "  var good=/(\/p\/|\/produkt|\/product|\/item|\/oferta|\/t\/|\.html|\d{4,})/i;`n"
+    ps .= "  var saleBadge=/(-\d{1,2}\s*%|wyprzedaż|wyprzedaz|promocja|outlet|ostatnie\s+sztuki|przecena|sale)/i;`n"
+    ps .= "  var as=Array.from(document.querySelectorAll(`"a[href]`"));`n"
+    ps .= "  for(var a of as){`n"
+    ps .= "    var r=a.getBoundingClientRect(); if(r.width<60||r.height<40) continue;`n"
+    ps .= "    var h=a.getAttribute(`"href`")||`"`"; if(!h||h.startsWith(`"#`")||h.startsWith(`"javascript:`")||bad.test(h)) continue;`n"
+    ps .= "    if(!a.querySelector(`"img`")||(!good.test(h)&&r.height<130)) continue;`n"
+    ps .= "    var card=a.closest(`"article,li,[class*=product i],[class*=card i],[data-testid*=product i]`")||a.parentElement||a;`n"
+    ps .= "    if(card.querySelector(`"del,s,strike,[class*=old-price i],[class*=price-old i],[class*=cross i]`")) continue;`n"
+    ps .= "    if(saleBadge.test((card.innerText||`"`").slice(0,220))) continue;`n"
+    ps .= "    return a.href;`n"
+    ps .= "  }`n"
+    ps .= "  return `"`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
     ps .= "$JsAddCart = '(function(){' + $JsHelpers + @'`n"
     ps .= "  for(var s of pcfQAll(`"select[name*=size i],select[name*=rozmiar i],select[id*=size i],select[name*=variant i]`")){`n"
     ps .= "    if(s.options&&s.options.length>1){`n"
@@ -7100,8 +7193,21 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }`n"
     ps .= "        $steps = New-Object System.Collections.Generic.List[string]`n"
     ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Analiza warunków dla ' + $c.code + '...')`n"
-    ps .= "        if ($c.requires_app) { $steps.Add('Uwaga: kod oznaczony jako do aplikacji mobilnej') }`n"
-    ps .= "        $myProdKey = ([string]$c.category).Trim().ToLower() + '|' + ([string]$c.keyword).Trim().ToLower()`n"
+    ps .= "        if ($c.requires_app) { $steps.Add('Reguła: kod oznaczony jako do aplikacji mobilnej') }`n"
+    ps .= "        if ($c.requires_newsletter -and -not $c.user_supplied) { $steps.Add('Reguła: kod może wymagać zapisu na newsletter') }`n"
+    ps .= "        if ($c.first_order) { $steps.Add('Reguła: kod tylko na pierwsze zamówienie / dla nowych klientów') }`n"
+    ps .= "        if ($c.member_only) { $steps.Add('Reguła: kod wymaga logowania lub członkostwa w klubie') }`n"
+    ps .= "        if ($c.non_sale_only) { $steps.Add('Reguła: kod tylko na produkty nieprzecenione') }`n"
+    ps .= "        if ($c.payment_method) { $steps.Add('Reguła płatności: ' + $c.payment_method) }`n"
+    ps .= "        if ($c.exclude_note) { $steps.Add('Wykluczenia: ' + $c.exclude_note) }`n"
+    ps .= "        $usedNonSaleFallback = $false`n"
+    ps .= "        $qtyShort = $false`n"
+    ps .= "        $qtyReached = 1`n"
+    ps .= "        $spendShort = $false`n"
+    ps .= "        $spendActual = 0.0`n"
+    ps .= "        $spendActualCur = ''`n"
+    ps .= "        $reqSpendCur = ([string]$c.min_spend_cur).Trim().ToUpper()`n"
+    ps .= "        $myProdKey = ([string]$c.category).Trim().ToLower() + '|' + ([string]$c.keyword).Trim().ToLower() + '|' + ([string]$c.non_sale_only)`n"
     ps .= "`n"
     ps .= "        if ($BlankBlocked) {`n"
     ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę lub blokadę botów — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()`n"
@@ -7111,7 +7217,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie udało się automatycznie dodać produktu do koszyka — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()`n"
     ps .= "            continue`n"
     ps .= "        }`n"
-    ps .= "        if (-not $CartReady -or ($ProdKey -ne $myProdKey -and $myProdKey -ne '|')) {`n"
+    ps .= "        if (-not $CartReady -or ($ProdKey -ne $myProdKey -and $myProdKey -ne '||False')) {`n"
     ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Otwieranie sklepu ' + $Jobs.store_url + '...')`n"
     ps .= "            Send-CDP 'Page.navigate' @{ url = $Jobs.store_url } | Out-Null`n"
     ps .= "            Wait-PageReady 7500`n"
@@ -7174,7 +7280,12 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                $added = Eval-JS $JsAddCart`n"
     ps .= "            }`n"
     ps .= "            if (-not $added) {`n"
-    ps .= "                $prodUrl = Eval-JS $JsFindProd`n"
+    ps .= "                $prodUrl = ''`n"
+    ps .= "                if ($c.non_sale_only) {`n"
+    ps .= "                    $prodUrl = [string](Eval-JS $JsFindProdFullPrice)`n"
+    ps .= "                    if ($prodUrl) { $steps.Add('Wybrano produkt nieprzeceniony (full-price)') } else { $usedNonSaleFallback = $true; $steps.Add('Brak jednoznacznie nieprzecenionego produktu — fallback ogólny') }`n"
+    ps .= "                }`n"
+    ps .= "                if (-not $prodUrl) { $prodUrl = Eval-JS $JsFindProd }`n"
     ps .= "                if ($prodUrl) {`n"
     ps .= "                    Send-CDP 'Page.navigate' @{ url = $prodUrl } | Out-Null`n"
     ps .= "                    Wait-PageReady 6500`n"
@@ -7234,21 +7345,37 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "`n"
     ps .= "        if ($c.min_items -gt 1) {`n"
     ps .= "            for ($qIdx = 1; $qIdx -lt $c.min_items; $qIdx++) {`n"
-    ps .= "                if (Eval-JS $JsIncQty) { Start-Sleep -Milliseconds 900 }`n"
+    ps .= "                $btQ = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))`n"
+    ps .= "                if ([bool](Eval-JS $JsIncQty)) {`n"
+    ps .= "                    Start-Sleep -Milliseconds 950`n"
+    ps .= "                    $atQ = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))`n"
+    ps .= "                    if ((-not $btQ) -or (-not $atQ) -or ($atQ.val -gt $btQ.val + 0.01)) { $qtyReached++ }`n"
+    ps .= "                } else { break }`n"
     ps .= "            }`n"
-    ps .= "            $steps.Add('Zwiększono liczbę sztuk do min. ' + $c.min_items)`n"
+    ps .= "            if ($qtyReached -ge $c.min_items) { $steps.Add('Zwiększono ilość do min. ' + $c.min_items + ' szt.') } else { $qtyShort = $true; $steps.Add('Uwaga: nie osiągnięto min. ' + $c.min_items + ' szt. (w koszyku ok. ' + $qtyReached + ' szt.)') }`n"
     ps .= "        }`n"
     ps .= "        if ($c.min_spend -gt 0) {`n"
     ps .= "            $bt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')`n"
     ps .= "            $pt = Parse-Total $bt`n"
-    ps .= "            if ($pt -and $pt.val -lt $c.min_spend) {`n"
-    ps .= "                for ($k = 0; $k -lt 5; $k++) {`n"
-    ps .= "                    if (-not (Eval-JS $JsIncQty)) { break }`n"
-    ps .= "                    Start-Sleep -Milliseconds 1000`n"
-    ps .= "                    $nt = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))`n"
-    ps .= "                    if ($nt -and $nt.val -ge $c.min_spend) {`n"
-    ps .= "                        $steps.Add('Osiągnięto min. kwotę (' + $nt.val + ' ' + $nt.cur + ')')`n"
-    ps .= "                        break`n"
+    ps .= "            if ($pt) {`n"
+    ps .= "                $spendActual = $pt.val; $spendActualCur = $pt.curIso`n"
+    ps .= "                if ($reqSpendCur -and $pt.curIso -and $pt.curIso -ne $reqSpendCur) {`n"
+    ps .= "                    $steps.Add('Uwaga: próg min. ' + $c.min_spend + ' ' + $reqSpendCur + ' ma inną walutę niż koszyk (' + $pt.curIso + ')')`n"
+    ps .= "                } elseif ($pt.val -lt $c.min_spend) {`n"
+    ps .= "                    $noGain = 0; $lastV = $pt.val`n"
+    ps .= "                    for ($k = 0; $k -lt 10; $k++) {`n"
+    ps .= "                        if (-not [bool](Eval-JS $JsIncQty)) { break }`n"
+    ps .= "                        Start-Sleep -Milliseconds 1000`n"
+    ps .= "                        $nt = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))`n"
+    ps .= "                        if ($nt) {`n"
+    ps .= "                            $spendActual = $nt.val; $spendActualCur = $nt.curIso`n"
+    ps .= "                            if ($nt.val -ge $c.min_spend) { $steps.Add('Osiągnięto min. kwotę z regulaminu (' + [string]::Format('{0:F2}', $nt.val) + ' ' + $nt.curIso + ')'); break }`n"
+    ps .= "                            if ($nt.val -le $lastV + 0.01) { $noGain++; if ($noGain -ge 2) { break } } else { $noGain = 0; $lastV = $nt.val }`n"
+    ps .= "                        }`n"
+    ps .= "                    }`n"
+    ps .= "                    if ($spendActual -lt $c.min_spend) {`n"
+    ps .= "                        $spendShort = $true`n"
+    ps .= "                        $steps.Add('Uwaga: koszyk ' + [string]::Format('{0:F2}', $spendActual) + ' ' + $spendActualCur + ' < wymagane min. ' + [string]::Format('{0:F2}', $c.min_spend) + ' ' + $reqSpendCur)`n"
     ps .= "                    }`n"
     ps .= "                }`n"
     ps .= "            }`n"
@@ -7419,6 +7546,33 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))`n"
     ps .= "                }`n"
     ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "        if ($st -ne 'valid' -and $st -ne 'manual_needed') {`n"
+    ps .= "            if ($c.requires_app) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = 'Kod do aplikacji mobilnej — odrzucony w przeglądarce desktopowej (przetestuj w aplikacji sklepu).'`n"
+    ps .= "            } elseif ($c.requires_newsletter -and -not $c.user_supplied) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = 'Kod z newslettera — wymaga zapisu na newsletter (użyj przycisku E-mail, odbierz kod i przetestuj go w koszyku).'`n"
+    ps .= "            } elseif ($spendShort) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = ('Nie osiągnięto min. kwoty z regulaminu (' + [string]::Format('{0:F2}', $c.min_spend) + ' ' + $reqSpendCur + ' — koszyk miał ' + [string]::Format('{0:F2}', $spendActual) + ' ' + $spendActualCur + ').')`n"
+    ps .= "            } elseif ($qtyShort) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = ('Nie osiągnięto min. liczby sztuk z regulaminu (wymagane ' + $c.min_items + ' szt., w koszyku ok. ' + $qtyReached + ' szt.).')`n"
+    ps .= "            } elseif ($c.non_sale_only -and $usedNonSaleFallback) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = 'Kod dotyczy wyłącznie produktów nieprzecenionych — automat nie znalazł jednoznacznie produktu full-price.'`n"
+    ps .= "            } elseif ($c.first_order -or $c.member_only) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $whyRule = if ($c.first_order -and $c.member_only) { 'pierwszego zamówienia oraz logowania/klubu' } elseif ($c.first_order) { 'pierwszego zamówienia / nowego konta' } else { 'zalogowanego konta / członkostwa w klubie' }`n"
+    ps .= "                $msg = ('Zgodnie z regulaminem kod wymaga ' + $whyRule + ' — test gościa go nie spełnia.')`n"
+    ps .= "            } elseif ($c.single_use) {`n"
+    ps .= "                $st = 'condition_not_met'`n"
+    ps .= "                $msg = 'Kod oznaczony jako jednorazowy/indywidualny — mógł zostać już użyty lub jest przypisany do konkretnego konta.'`n"
+    ps .= "            }`n"
+    ps .= "            if ($c.payment_method -and $msg -notmatch [regex]::Escape($c.payment_method)) { $msg += ' (Reguła płatności: ' + $c.payment_method + ')' }`n"
+    ps .= "            if ($c.requires_newsletter -and $c.user_supplied -and $st -eq 'invalid') { $msg = 'Wklejony kod z newslettera został odrzucony przez sklep: ' + $msg }`n"
     ps .= "        }`n"
     ps .= "        Save-Res $c.idx $c.code $st $msg $sav $steps.ToArray()`n"
     ps .= "        if ($st -eq 'valid' -and $c.idx -lt $TotalCount) {`n"
@@ -7794,8 +7948,29 @@ WczytajUstawienia() {
     }
     try RegDelete(regUstawienia, "GithubRepo")
     try optAutostart := (Integer(RegRead(regUstawienia, "Autostart")) = 1)
+    global newsletterEmail, newsletterWebmail, newsletterWebmailUrl, optNewsletterAssist
     try optHud := (Integer(RegRead(regUstawienia, "PokazHUD")) = 1)
     try optDzwiekiUI := (Integer(RegRead(regUstawienia, "DzwiekiUI")) = 1)
+    try {
+        encMail := Trim(RegRead(regUstawienia, "NewsletterEmailDpapi"))
+        if (encMail != "") {
+            newsletterEmail := Trim(OdszyfrujDPAPI(encMail))
+        }
+    }
+    try RegDelete(regUstawienia, "NewsletterEmail")
+    try {
+        wm := StrLower(Trim(RegRead(regUstawienia, "NewsletterWebmail")))
+        if (wm = "gmail" || wm = "outlook" || wm = "wp" || wm = "onet" || wm = "interia" || wm = "proton" || wm = "custom") {
+            newsletterWebmail := wm
+        }
+    }
+    try {
+        wmu := Trim(RegRead(regUstawienia, "NewsletterWebmailUrl"))
+        if (wmu != "" && CzyBezpiecznyPublicznyUrl(wmu)) {
+            newsletterWebmailUrl := wmu
+        }
+    }
+    try optNewsletterAssist := (Integer(RegRead(regUstawienia, "NewsletterAssist")) = 1)
     try optMotyw := RegRead(regUstawienia, "Motyw")
     try customAccent1 := 0xFF000000 | (Integer(RegRead(regUstawienia, "CustomAccent1")) & 0xFFFFFF)
     try customAccent2 := 0xFF000000 | (Integer(RegRead(regUstawienia, "CustomAccent2")) & 0xFFFFFF)
@@ -7860,8 +8035,22 @@ ZapiszUstawienia() {
         RegWrite(optAutoUpdate ? 1 : 0, "REG_DWORD", regUstawienia, "AutoUpdate")
         RegWrite(optUpdateZrodlo, "REG_SZ", regUstawienia, "UpdateZrodlo")
         RegWrite(optAutostart ? 1 : 0, "REG_DWORD", regUstawienia, "Autostart")
+        global newsletterEmail, newsletterWebmail, newsletterWebmailUrl, optNewsletterAssist
         RegWrite(optHud ? 1 : 0, "REG_DWORD", regUstawienia, "PokazHUD")
         RegWrite(optDzwiekiUI ? 1 : 0, "REG_DWORD", regUstawienia, "DzwiekiUI")
+        if (newsletterEmail != "") {
+            encM := SzyfrujDPAPI(newsletterEmail)
+            if (encM != "") {
+                RegWrite(encM, "REG_SZ", regUstawienia, "NewsletterEmailDpapi")
+                try RegDelete(regUstawienia, "NewsletterEmail")
+            }
+        } else {
+            try RegDelete(regUstawienia, "NewsletterEmailDpapi")
+            try RegDelete(regUstawienia, "NewsletterEmail")
+        }
+        RegWrite(newsletterWebmail, "REG_SZ", regUstawienia, "NewsletterWebmail")
+        RegWrite(newsletterWebmailUrl, "REG_SZ", regUstawienia, "NewsletterWebmailUrl")
+        RegWrite(optNewsletterAssist ? 1 : 0, "REG_DWORD", regUstawienia, "NewsletterAssist")
         RegWrite(optMotyw, "REG_SZ", regUstawienia, "Motyw")
         RegWrite(customAccent1 & 0xFFFFFF, "REG_DWORD", regUstawienia, "CustomAccent1")
         RegWrite(customAccent2 & 0xFFFFFF, "REG_DWORD", regUstawienia, "CustomAccent2")
@@ -9050,6 +9239,7 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
     switch id {
         case "btnMotyw":      PrzelaczMotyw()
         case "btnMotywEdit":  OtworzKreatorMotywu()
+        case "btnNewsletter": OtworzModalNewsletter()
         case "btnAiConfig":   OtworzKonfiguratorAI()
         case "optAiTryb":     PrzelaczOpcje("ai")
         case "optAiWeb":      PrzelaczOpcje("aiweb")
@@ -9079,7 +9269,7 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
                 for c in listaKodow {
                     kandW.Push(c)
                 }
-                SortujTabliceMalejaco(kandW, (a, b) => (((!a.requirements.requiresApp && !a.requirements.singleUse) ? 1 : 0) != ((!b.requirements.requiresApp && !b.requirements.singleUse) ? 1 : 0) ? ((!a.requirements.requiresApp && !a.requirements.singleUse) ? 1 : 0) > ((!b.requirements.requiresApp && !b.requirements.singleUse) ? 1 : 0) : a.confidence > b.confidence))
+                SortujTabliceMalejaco(kandW, (a, b) => (((!a.requirements.requiresApp && !a.requirements.singleUse && (!a.requirements.requiresNewsletter || (a.HasProp("userSupplied") && a.userSupplied))) ? 1 : 0) != ((!b.requirements.requiresApp && !b.requirements.singleUse && (!b.requirements.requiresNewsletter || (b.HasProp("userSupplied") && b.userSupplied))) ? 1 : 0) ? ((!a.requirements.requiresApp && !a.requirements.singleUse && (!a.requirements.requiresNewsletter || (a.HasProp("userSupplied") && a.userSupplied))) ? 1 : 0) > ((!b.requirements.requiresApp && !b.requirements.singleUse && (!b.requirements.requiresNewsletter || (b.HasProp("userSupplied") && b.userSupplied))) ? 1 : 0) : a.confidence > b.confidence))
                 wsz := []
                 for c in kandW {
                     wsz.Push(c.code)
@@ -9436,6 +9626,7 @@ ObliczUkladUI(cw, ch) {
         { id: "btnUpdateSrc", x: updSrcX,       y: 59,       w: updSrcW,    h: 24 },
         { id: "btnUpdateDir", x: updDirX,       y: 59,       w: 28,         h: 24 },
         { id: "btnUpdate",    x: updX,          y: 59,       w: updW,       h: 24 },
+        { id: "btnNewsletter", x: srX + srW - 438, y: srY + 12, w: 94,      h: 22 },
         { id: "btnAiConfig",  x: srX + srW - 338, y: srY + 12, w: 136,      h: 22 },
         { id: "btnClear",     x: srClrX,        y: srBoxY+3, w: 26,         h: 30 },
         { id: "btnSearch",    x: srBtnX,        y: srBoxY,   w: srBtnW,     h: 36 },
@@ -9880,7 +10071,16 @@ RenderUI(trybSzybki := false) {
 
         ; 3. LEWA GÓRNA KARTA: WYSZUKIWARKA KODÓW RABATOWYCH
         RysujZaokraglonyRect(pG, ui.srX, ui.srY, ui.srW, ui.srH, 20, pal.cardBg, pal.cardBorder, 1.2)
-        RysujTekst(pG, "Wyszukiwarka kodów • AI", ui.srInX, ui.srY + 11, 240, 24, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
+        RysujTekst(pG, "Wyszukiwarka kodów • AI", ui.srInX, ui.srY + 11, 214, 24, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
+
+        hNl := animHover["btnNewsletter"], lNl := -1.1 * hNl
+        nlBtnX := ui.srX + ui.srW - 438
+        nlDotCol := (newsletterEmail != "") ? 0xFF34D399 : 0xFF94A3B8
+        RysujZaokraglonyRect(pG, nlBtnX, ui.srY + 12 + lNl, 94, 22, 11,
+            MieszajKolor(pal.glassBg, (0xAA << 24) | (pal.accent2 & 0xFFFFFF), hNl * 0.45),
+            MieszajKolor(pal.cardBorder, 0xD0FFFFFF, hNl), 1.0)
+        WypelnijKolo(pG, nlBtnX + 8, ui.srY + 20 + lNl, 6, nlDotCol)
+        RysujTekst(pG, "E-mail / NL", nlBtnX + 16, ui.srY + 12 + lNl, 74, 22, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
 
         aiReady := CzyAiGotowe()
         hAiCfg := animHover["btnAiConfig"], lAiCfg := -1.1 * hAiCfg
@@ -12242,4 +12442,493 @@ PosprzatajGrafike(*) {
         try DllCall("gdiplus\GdiplusShutdown", "ptr", gdipToken)
         gdipToken := 0, gdipLoaded := false
     }
+}
+
+; ============================================================
+; NEWSLETTER / E-MAIL (DPAPI, ZERO HASLA, ZERO IMAP SCRAPING)
+; ============================================================
+MaskujEmail(em) {
+    t := Trim(em)
+    pos := InStr(t, "@")
+    if (pos <= 1) {
+        return "[UKRYTY_EMAIL]"
+    }
+    return SubStr(t, 1, 1) "***" SubStr(t, pos)
+}
+
+PobierzUrlWebmail(prov, customUrl := "") {
+    switch StrLower(Trim(prov)) {
+        case "gmail":   return "https://mail.google.com/"
+        case "outlook": return "https://outlook.live.com/"
+        case "wp":      return "https://poczta.wp.pl/"
+        case "onet":    return "https://poczta.onet.pl/"
+        case "interia": return "https://poczta.interia.pl/"
+        case "proton":  return "https://mail.proton.me/"
+        case "custom":
+            cu := Trim(customUrl)
+            if (cu != "" && CzyBezpiecznyPublicznyUrl(cu)) {
+                return cu
+            }
+            return ""
+    }
+    return "https://mail.google.com/"
+}
+
+ZbudujSkryptNewsletterPS(workDir) {
+    ps := ""
+    ps .= "$ErrorActionPreference = 'SilentlyContinue'`n"
+    ps .= "$WorkDir = '__WORKDIR__'`n"
+    ps .= "$JobsPath = Join-Path $WorkDir 'nl_jobs.json'`n"
+    ps .= "$StatePath = Join-Path $WorkDir 'nl_state.txt'`n"
+    ps .= "$ConfirmFlag = Join-Path $WorkDir 'nl_confirm.flag'`n"
+    ps .= "$CancelFlag = Join-Path $WorkDir 'nl_cancel.flag'`n"
+    ps .= "function Set-NlState([string]$s) { try { [IO.File]::WriteAllText($StatePath, $s, [Text.UTF8Encoding]::new($false)) } catch {} }`n"
+    ps .= "if (-not (Test-Path -LiteralPath $JobsPath)) { Set-NlState 'ERR:no_jobs'; exit 1 }`n"
+    ps .= "try {`n"
+    ps .= "    $Jobs = Get-Content -LiteralPath $JobsPath -Raw -Encoding UTF8 | ConvertFrom-Json`n"
+    ps .= "} finally {`n"
+    ps .= "    Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue`n"
+    ps .= "}`n"
+    ps .= "$Port = Get-Random -Minimum 41000 -Maximum 48900`n"
+    ps .= "$ProfDir = Join-Path $WorkDir 'prof'`n"
+    ps .= "New-Item -ItemType Directory -Path $ProfDir -Force | Out-Null`n"
+    ps .= "$BrowserArgs = @(`n"
+    ps .= "    ('--remote-debugging-port=' + $Port),`n"
+    ps .= "    ('--user-data-dir=' + $ProfDir),`n"
+    ps .= "    '--no-first-run', '--no-default-browser-check', '--disable-notifications',`n"
+    ps .= "    '--window-size=1200,820', 'about:blank'`n"
+    ps .= ")`n"
+    ps .= "$BrowserProc = $null; $Ws = $null; $CmdId = 0`n"
+    ps .= "function Send-NlCdp([string]$method, $params = @{}) {`n"
+    ps .= "    $script:CmdId++`n"
+    ps .= "    $id = $script:CmdId`n"
+    ps .= "    $payload = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress`n"
+    ps .= "    $bytes = [Text.Encoding]::UTF8.GetBytes($payload)`n"
+    ps .= "    $ct = New-Object Threading.CancellationTokenSource(12000)`n"
+    ps .= "    $Ws.SendAsync((New-Object 'ArraySegment[byte]' -ArgumentList @(,$bytes)), [Net.WebSockets.WebSocketMessageType]::Text, $true, $ct.Token).GetAwaiter().GetResult() | Out-Null`n"
+    ps .= "    $buf = New-Object byte[] 65536`n"
+    ps .= "    $ms = New-Object IO.MemoryStream`n"
+    ps .= "    $deadline = [DateTime]::UtcNow.AddSeconds(12)`n"
+    ps .= "    while ([DateTime]::UtcNow -lt $deadline) {`n"
+    ps .= "        $ms.SetLength(0)`n"
+    ps .= "        do {`n"
+    ps .= "            $ctR = New-Object Threading.CancellationTokenSource(8000)`n"
+    ps .= "            $res = $Ws.ReceiveAsync((New-Object 'ArraySegment[byte]' -ArgumentList @(,$buf)), $ctR.Token).GetAwaiter().GetResult()`n"
+    ps .= "            $ms.Write($buf, 0, $res.Count)`n"
+    ps .= "        } while (-not $res.EndOfMessage)`n"
+    ps .= "        $txt = [Text.Encoding]::UTF8.GetString($ms.ToArray())`n"
+    ps .= "        if ($txt -match ('`"id`"\s*:\s*' + $id + '(?:\D|$)')) { return ($txt | ConvertFrom-Json) }`n"
+    ps .= "    }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "function Eval-NlJs([string]$expr) {`n"
+    ps .= "    $r = Send-NlCdp 'Runtime.evaluate' @{ expression = $expr; returnByValue = $true; awaitPromise = $false }`n"
+    ps .= "    if ($r -and $r.result -and $r.result.result) { return $r.result.result.value }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "$JsNlCookies = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var words=[`"zaakceptuj wszystkie`",`"akceptuję wszystkie`",`"zaakceptuj zgody`",`"akceptuję`",`"accept all`",`"zgadzam się`",`"allow all`"];`n"
+    ps .= "  var btns=Array.from(document.querySelectorAll(`"#onetrust-accept-btn-handler,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,[role=dialog] button,button`"));`n"
+    ps .= "  for(var b of btns){ var t=(b.innerText||`"`").toLowerCase().trim(); if(t&&t.length<45&&(words.some(w=>t.includes(w))||t===`"zgoda`")){ try{b.click();return true;}catch(e){} } }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsNlCaptcha = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2000):`"`")).toLowerCase();`n"
+    ps .= "  return /(just a moment|verify you are human|checking your browser|nie jeste.*robotem|hcaptcha|recaptcha|access denied|cloudflare)/.test(t);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsNlFind = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var bad=/(login|logow|sign[- ]?in|konto|account|checkout|płatn|payment|zamów)/i;`n"
+    ps .= "  var good=/(newsletter|subskryb|subscribe|rabat|zniżk|zapisz|biuletyn|e-mail|email|mail)/i;`n"
+    ps .= "  var inps=Array.from(document.querySelectorAll(`"input[type=email],input[name*=email i],input[name*=mail i],input[name*=newsletter i],input[placeholder*=email i],input[placeholder*=e-mail i],input[placeholder*=mail i]`"));`n"
+    ps .= "  for(var i of inps){`n"
+    ps .= "    if(i.disabled||i.readOnly||i.type===`"hidden`") continue;`n"
+    ps .= "    var r=i.getBoundingClientRect(); if(r.width<60||r.height<16) continue;`n"
+    ps .= "    var ctx=((i.name||`"`")+`" `"+(i.id||`"`")+`" `"+(i.placeholder||`"`")+`" `"+((i.closest(`"form,section,footer,div`")||{}).innerText||`"`").slice(0,260)).toLowerCase();`n"
+    ps .= "    if(bad.test(ctx)&&!good.test(ctx)) continue;`n"
+    ps .= "    if(good.test(ctx)||i.type===`"email`"){`n"
+    ps .= "      i.scrollIntoView({block:`"center`",behavior:`"instant`"}); i.focus(); i.click(); return true;`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsNlOpenTrigger = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var els=Array.from(document.querySelectorAll(`"a,button,[role=button]`"));`n"
+    ps .= "  for(var e of els){`n"
+    ps .= "    var t=(e.innerText||e.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(t&&t.length<48&&/(newsletter|zapisz\s+się\s+na\s+newsletter|odbierz\s+rabat\s+za\s+newsletter)/.test(t)){`n"
+    ps .= "      e.scrollIntoView({block:`"center`",behavior:`"instant`"}); try{e.click();return true;}catch(ex){}`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "try {`n"
+    ps .= "    Set-NlState 'STARTING'`n"
+    ps .= "    $BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList $BrowserArgs -PassThru`n"
+    ps .= "    $wsUrl = ''`n"
+    ps .= "    for ($i = 0; $i -lt 30; $i++) {`n"
+    ps .= "        Start-Sleep -Milliseconds 350`n"
+    ps .= "        try {`n"
+    ps .= "            $list = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2`n"
+    ps .= "            $pg = @($list | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl }) | Select-Object -First 1`n"
+    ps .= "            if ($pg) { $wsUrl = $pg.webSocketDebuggerUrl; break }`n"
+    ps .= "        } catch {}`n"
+    ps .= "    }`n"
+    ps .= "    if (-not $wsUrl) { Set-NlState 'ERR:no_cdp'; exit 1 }`n"
+    ps .= "    $Ws = New-Object Net.WebSockets.ClientWebSocket`n"
+    ps .= "    $Ws.ConnectAsync([Uri]$wsUrl, (New-Object Threading.CancellationTokenSource(10000)).Token).GetAwaiter().GetResult() | Out-Null`n"
+    ps .= "    Send-NlCdp 'Page.enable' | Out-Null`n"
+    ps .= "    Send-NlCdp 'Page.navigate' @{ url = $Jobs.store_url } | Out-Null`n"
+    ps .= "    Start-Sleep -Milliseconds 4200`n"
+    ps .= "    Eval-NlJs $JsNlCookies | Out-Null`n"
+    ps .= "    Start-Sleep -Milliseconds 800`n"
+    ps .= "    if ([bool](Eval-NlJs $JsNlCaptcha)) { Set-NlState 'CAPTCHA'; exit 0 }`n"
+    ps .= "    $found = [bool](Eval-NlJs $JsNlFind)`n"
+    ps .= "    if (-not $found) {`n"
+    ps .= "        Eval-NlJs 'window.scrollTo(0, document.body.scrollHeight);' | Out-Null`n"
+    ps .= "        Start-Sleep -Milliseconds 900`n"
+    ps .= "        $found = [bool](Eval-NlJs $JsNlFind)`n"
+    ps .= "    }`n"
+    ps .= "    if (-not $found) {`n"
+    ps .= "        if ([bool](Eval-NlJs $JsNlOpenTrigger)) {`n"
+    ps .= "            Start-Sleep -Milliseconds 1400`n"
+    ps .= "            $found = [bool](Eval-NlJs $JsNlFind)`n"
+    ps .= "        }`n"
+    ps .= "    }`n"
+    ps .= "    if (-not $found) { Set-NlState 'NOT_FOUND'; Start-Sleep -Seconds 2; exit 0 }`n"
+    ps .= "    Set-NlState 'FOUND'`n"
+    ps .= "    $confirmed = $false`n"
+    ps .= "    for ($w = 0; $w -lt 180; $w++) {`n"
+    ps .= "        if (Test-Path -LiteralPath $CancelFlag) { break }`n"
+    ps .= "        if ($BrowserProc.HasExited) { break }`n"
+    ps .= "        if (Test-Path -LiteralPath $ConfirmFlag) { $confirmed = $true; break }`n"
+    ps .= "        Start-Sleep -Milliseconds 500`n"
+    ps .= "    }`n"
+    ps .= "    if (-not $confirmed) { Set-NlState 'CANCELLED'; exit 0 }`n"
+    ps .= "    Eval-NlJs $JsNlFind | Out-Null`n"
+    ps .= "    Start-Sleep -Milliseconds 200`n"
+    ps .= "    Send-NlCdp 'Input.insertText' @{ text = $Jobs.email } | Out-Null`n"
+    ps .= "    Start-Sleep -Milliseconds 200`n"
+    ps .= "    Eval-NlJs '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));}})()' | Out-Null`n"
+    ps .= "    Set-NlState 'FILLED'`n"
+    ps .= "    for ($k = 0; $k -lt 600; $k++) {`n"
+    ps .= "        if ($BrowserProc.HasExited -or (Test-Path -LiteralPath $CancelFlag)) { break }`n"
+    ps .= "        Start-Sleep -Milliseconds 1000`n"
+    ps .= "    }`n"
+    ps .= "} finally {`n"
+    ps .= "    try { if ($Ws) { $Ws.Dispose() } } catch {}`n"
+    ps .= "    Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    Remove-Item -LiteralPath $ConfirmFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    Remove-Item -LiteralPath $CancelFlag -Force -ErrorAction SilentlyContinue`n"
+    ps .= "    try { if ($BrowserProc -and $BrowserProc.HasExited) { Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue } } catch {}`n"
+    ps .= "}`n"
+    return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
+}
+
+TikNewsletterFill() {
+    global nlAktKat, nlAktDomena, newsletterEmail, nlGui
+    if (nlAktKat = "" || !DirExist(nlAktKat)) {
+        SetTimer(TikNewsletterFill, 0)
+        return
+    }
+    stPath := nlAktKat "\nl_state.txt"
+    if !FileExist(stPath) {
+        return
+    }
+    st := ""
+    try st := Trim(FileRead(stPath, "UTF-8"))
+    if (st = "STARTING" || st = "") {
+        return
+    }
+    if (st = "CAPTCHA") {
+        SetTimer(TikNewsletterFill, 0)
+        nlAktKat := ""
+        LogujZdarzenie("WARN", "Newsletter: wykryto CAPTCHA w " nlAktDomena " — dokończ ręcznie w przeglądarce.")
+        MsgBox("Wykryto CAPTCHA / blokadę antybotową na stronie " nlAktDomena ".`n`nAplikacja nie omija zabezpieczeń — zapisz się ręcznie w przeglądarce, a następnie wklej kod w oknie Newsletter.", "Newsletter — CAPTCHA", "Icon! 262144")
+        return
+    }
+    if (st = "NOT_FOUND") {
+        SetTimer(TikNewsletterFill, 0)
+        nlAktKat := ""
+        LogujZdarzenie("WARN", "Newsletter: nie znaleziono pola e-mail na " nlAktDomena)
+        MsgBox("Nie udało się automatycznie znaleźć formularza newslettera na " nlAktDomena ".`nMożesz otworzyć sklep ręcznie, zapisać się i wkleić kod z maila tutaj.", "Newsletter", "Iconi 262144")
+        return
+    }
+    if (st = "FOUND") {
+        SetTimer(TikNewsletterFill, 0)
+        masked := MaskujEmail(newsletterEmail)
+        ans := MsgBox("Znaleziono pole newslettera na " nlAktDomena ".`n`nCzy wpisać Twój e-mail (" masked ")?`nZgody marketingowe i przycisk Zapisz się potwierdzisz samodzielnie w oknie przeglądarki.", "Potwierdzenie newslettera", "YesNo Icon? 262144")
+        if (ans = "Yes") {
+            try FileAppend("ok", nlAktKat "\nl_confirm.flag", "UTF-8")
+            LogujZdarzenie("OK", "Newsletter: wpisuję " masked " w " nlAktDomena " (zgody zatwierdza użytkownik).")
+            SetTimer(TikNewsletterFill, 350)
+        } else {
+            try FileAppend("cancel", nlAktKat "\nl_cancel.flag", "UTF-8")
+            nlAktKat := ""
+            LogujZdarzenie("INFO", "Newsletter: anulowano wpisanie e-maila przez użytkownika.")
+        }
+        return
+    }
+    if (st = "FILLED") {
+        SetTimer(TikNewsletterFill, 0)
+        masked := MaskujEmail(newsletterEmail)
+        LogujZdarzenie("OK", "Newsletter: wpisano " masked " w " nlAktDomena ". Zatwierdź formularz w przeglądarce, odbierz maila i wklej kod.")
+        PokazHUD("Wpisano e-mail — zatwierdź w oknie sklepu", 0xFF34D399)
+        nlAktKat := ""
+        if IsObject(nlGui) {
+            try nlGui.Show()
+        }
+        return
+    }
+    if (SubStr(st, 1, 4) = "ERR:" || st = "CANCELLED") {
+        SetTimer(TikNewsletterFill, 0)
+        nlAktKat := ""
+        if (SubStr(st, 1, 4) = "ERR:") {
+            LogujZdarzenie("ERR", "Newsletter helper: " st)
+        }
+    }
+}
+
+OtworzModalNewsletter() {
+    global okno, nlGui, newsletterEmail, newsletterWebmail, newsletterWebmailUrl, optNewsletterAssist
+    global aktualnySklep, poleSklep, listaKodow, wybranyKod, nlAktKat, nlAktPid, nlAktDomena
+
+    if IsObject(nlGui) {
+        try {
+            nlGui.Show()
+            return
+        }
+    }
+
+    OdtworzDzwiekUI("preset")
+    nlGui := Gui("+Owner" okno.Hwnd " -MinimizeBox -MaximizeBox", "Newsletter i e-mail — " APP_TITLE)
+    nlGui.BackColor := "0F1426"
+    nlGui.SetFont("s9.5 cF1F5F9", "Segoe UI")
+
+    nlGui.Add("Text", "x20 y16 w520 h22 c38BDF8", "Newsletter, e-mail i testowanie kodów z maila").SetFont("s11 Bold")
+    nlGui.Add("Text", "x20 y40 w520 h32 c94A3B8", "Ze względów bezpieczeństwa (i ochrony przed fałszywymi alarmami antywirusa) aplikacja NIE przechowuje hasła do poczty ani nie loguje się do IMAP. Zapisuje tylko e-mail (szyfrowany Windows DPAPI).")
+
+    nlGui.Add("Text", "x20 y84 w240 h18 cE2E8F0", "Twój e-mail do newslettera (DPAPI):")
+    edEmail := nlGui.Add("Edit", "x20 y104 w340 h26 Background1A223B cFFFFFF", newsletterEmail)
+
+    nlGui.Add("Text", "x374 y84 w166 h18 cE2E8F0", "Dostawca poczty:")
+    wmList := ["Gmail", "Outlook / Hotmail", "WP Poczta", "Onet Poczta", "Interia Poczta", "Proton Mail", "Własny HTTPS"]
+    wmKeys := ["gmail", "outlook", "wp", "onet", "interia", "proton", "custom"]
+    selWm := 1
+    for i, k in wmKeys {
+        if (k = newsletterWebmail) {
+            selWm := i
+        }
+    }
+    ddWm := nlGui.Add("DropDownList", "x374 y104 w166 Choose" selWm, wmList)
+
+    nlGui.Add("Text", "x20 y138 w340 h18 c94A3B8", "Własny URL poczty HTTPS (tylko dla „Własny HTTPS”):")
+    edWmUrl := nlGui.Add("Edit", "x20 y157 w340 h25 Background1A223B cFFFFFF", newsletterWebmailUrl)
+    btnOpenMail := nlGui.Add("Button", "x374 y156 w166 h27", "Otwórz pocztę")
+
+    cbAssist := nlGui.Add("CheckBox", "x20 y192 w520 h22 cE2E8F0 Checked" (optNewsletterAssist ? "1" : "0"), "Wspomagaj wypełnianie formularza newslettera (zawsze z moim potwierdzeniem)")
+
+    nlGui.Add("Text", "x20 y224 w520 h1 Background2D3B5E")
+
+    defDom := ""
+    if IsObject(aktualnySklep) {
+        defDom := aktualnySklep.domain
+    } else {
+        try defDom := Trim(poleSklep.Value)
+    }
+    nlGui.Add("Text", "x20 y236 w240 h18 c38BDF8", "1. Zapis na newsletter sklepu").SetFont("s9.5 Bold")
+    nlGui.Add("Text", "x20 y256 w340 h18 c94A3B8", "Domena lub URL sklepu:")
+    edStore := nlGui.Add("Edit", "x20 y276 w340 h26 Background1A223B cFFFFFF", defDom)
+    btnFillNl := nlGui.Add("Button", "x374 y275 w166 h28", "Wypełnij newsletter")
+
+    nlGui.Add("Text", "x20 y316 w520 h1 Background2D3B5E")
+
+    nlGui.Add("Text", "x20 y328 w520 h18 c34D399", "2. Wklej kod otrzymany w mailu i sprawdź w koszyku").SetFont("s9.5 Bold")
+    nlGui.Add("Text", "x20 y348 w340 h18 c94A3B8", "Kod z maila / newslettera:")
+    edCode := nlGui.Add("Edit", "x20 y368 w232 h26 Background1A223B cFFFFFF Uppercase", "")
+    btnPaste := nlGui.Add("Button", "x260 y367 w100 h28", "Ze schowka")
+    btnVerifyCode := nlGui.Add("Button", "x374 y367 w166 h28 Default", "Dodaj i sprawdź")
+
+    btnSave := nlGui.Add("Button", "x20 y414 w150 h30", "Zapisz ustawienia")
+    btnClose := nlGui.Add("Button", "x420 y414 w120 h30", "Zamknij")
+
+    ZapiszPolaNewsletter() {
+        global newsletterEmail, newsletterWebmail, newsletterWebmailUrl, optNewsletterAssist
+        em := Trim(edEmail.Value)
+        if (em != "" && !RegExMatch(em, "^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")) {
+            MsgBox("Podaj poprawny adres e-mail (lub zostaw pole puste).", "Newsletter", "Icon! 262144")
+            return false
+        }
+        wmKey := wmKeys[ddWm.Value]
+        cu := Trim(edWmUrl.Value)
+        if (wmKey = "custom" && cu != "" && !CzyBezpiecznyPublicznyUrl(cu)) {
+            MsgBox("Własny adres poczty musi być poprawnym publicznym adresem HTTPS.", "Newsletter", "Icon! 262144")
+            return false
+        }
+        newsletterEmail := em
+        newsletterWebmail := wmKey
+        newsletterWebmailUrl := (wmKey = "custom") ? cu : ""
+        optNewsletterAssist := (cbAssist.Value = 1)
+        ZapiszUstawienia()
+        LogujZdarzenie("OK", (em != "") ? ("Zapisano e-mail newslettera (DPAPI): " MaskujEmail(em)) : "Wyczyszczono zapisany e-mail newslettera.")
+        return true
+    }
+
+    btnOpenMail.OnEvent("Click", (*) => (
+        wmKey := wmKeys[ddWm.Value],
+        u := PobierzUrlWebmail(wmKey, Trim(edWmUrl.Value)),
+        (u != "" && CzyBezpiecznyPublicznyUrl(u))
+            ? (Run(u), LogujZdarzenie("INFO", "Otwieram pocztę w przeglądarce: " u))
+            : MsgBox("Podaj poprawny publiczny adres HTTPS dla własnej poczty.", "Newsletter", "Icon! 262144")
+    ))
+
+    btnPaste.OnEvent("Click", (*) => (
+        edCode.Value := NormalizujKod(Trim(A_Clipboard))
+    ))
+
+    btnSave.OnEvent("Click", (*) => (
+        ZapiszPolaNewsletter() ? PokazHUD("Zapisano ustawienia newslettera (DPAPI)", 0xFF34D399) : 0
+    ))
+
+    btnFillNl.OnEvent("Click", (*) => (
+        UruchomAsystentaNewsletter(edStore.Value, ZapiszPolaNewsletter)
+    ))
+
+    btnVerifyCode.OnEvent("Click", (*) => (
+        DodajISprawdzKodZMaila(edStore.Value, edCode.Value, nlGui)
+    ))
+
+    nlCloseFn := (*) => (
+        nlGui.Destroy(),
+        nlGui := 0
+    )
+    btnClose.OnEvent("Click", nlCloseFn)
+    nlGui.OnEvent("Close", nlCloseFn)
+    nlGui.OnEvent("Escape", nlCloseFn)
+
+    nlGui.Show("w560 h460")
+}
+
+UruchomAsystentaNewsletter(storeInput, saveCb) {
+    global newsletterEmail, optNewsletterAssist, nlAktKat, nlAktPid, nlAktDomena
+    if !saveCb.Call() {
+        return
+    }
+    if (newsletterEmail = "") {
+        MsgBox("Najpierw wpisz swój adres e-mail do newslettera.", "Newsletter", "Icon! 262144")
+        return
+    }
+    if !optNewsletterAssist {
+        ans := MsgBox("Opcja „Wspomagaj wypełnianie formularza newslettera” jest wyłączona.`n`nWłączyć ją teraz dla " Trim(storeInput) "?", "Newsletter", "YesNo Icon? 262144")
+        if (ans != "Yes") {
+            return
+        }
+        optNewsletterAssist := true
+        ZapiszUstawienia()
+    }
+    sInfo := NormalizujZapytanieSklepu(Trim(storeInput))
+    if (!IsObject(sInfo) || sInfo.storeUrl = "" || !CzyBezpiecznyPublicznyUrl(sInfo.storeUrl)) {
+        MsgBox("Podaj poprawną domenę lub URL sklepu (np. notino.pl).", "Newsletter", "Icon! 262144")
+        return
+    }
+    przeglExe := ZnajdzPrzegladarkeChromium()
+    if (przeglExe = "") {
+        MsgBox("Nie znaleziono przeglądarki Edge / Chrome / Brave.", "Newsletter", "Icon! 262144")
+        return
+    }
+    if (nlAktKat != "" && DirExist(nlAktKat)) {
+        try FileAppend("cancel", nlAktKat "\nl_cancel.flag", "UTF-8")
+    }
+    nlAktKat := A_Temp "\PCF_Newsletter_" A_TickCount
+    nlAktDomena := sInfo.domain
+    try DirCreate(nlAktKat)
+    jTxt := '{"store_url":"' JsonEscape(sInfo.storeUrl) '","browser":"' JsonEscape(przeglExe) '","email":"' JsonEscape(newsletterEmail) '"}'
+    fJ := 0, fP := 0
+    try {
+        fJ := FileOpen(nlAktKat "\nl_jobs.json", "w", "UTF-8-RAW")
+        fJ.Write(jTxt)
+        fJ.Close(), fJ := 0
+        fP := FileOpen(nlAktKat "\newsletter_fill.ps1", "w", "UTF-8")
+        fP.Write(ZbudujSkryptNewsletterPS(nlAktKat))
+        fP.Close(), fP := 0
+        nlAktPid := 0
+        Run('powershell.exe -NoProfile -WindowStyle Hidden -File "' nlAktKat '\newsletter_fill.ps1"', , "Hide", &nlAktPid)
+        LogujZdarzenie("INFO", "Newsletter: otwieram " sInfo.domain " w przeglądarce w poszukiwaniu formularza...")
+        PokazHUD("Szukam pola newslettera w " sInfo.domain "...", 0xFF38BDF8)
+        SetTimer(TikNewsletterFill, 350)
+    } catch as err {
+        if IsObject(fJ) {
+            try fJ.Close()
+        }
+        if IsObject(fP) {
+            try fP.Close()
+        }
+        LogujZdarzenie("ERR", "Błąd uruchamiania asystenta newslettera: " err.Message)
+    }
+}
+
+DodajISprawdzKodZMaila(storeInput, rawCode, dlgGui) {
+    global aktualnySklep, listaKodow, wybranyKod, nlGui
+    kod := NormalizujKod(rawCode)
+    if (StrLen(kod) < 2 || StrLen(kod) > 32 || !RegExMatch(kod, "^[A-Z0-9][A-Z0-9_-]*$")) {
+        MsgBox("Wklej poprawny kod rabatowy (2–32 znaki: litery, cyfry, - lub _).", "Newsletter", "Icon! 262144")
+        return
+    }
+    sTxt := Trim(storeInput)
+    if (sTxt != "") {
+        sInfo := NormalizujZapytanieSklepu(sTxt)
+        if (IsObject(sInfo) && sInfo.storeUrl != "" && CzyBezpiecznyPublicznyUrl(sInfo.storeUrl)) {
+            if (!IsObject(aktualnySklep) || StrLower(aktualnySklep.domain) != StrLower(sInfo.domain)) {
+                aktualnySklep := sInfo
+                listaKodow := []
+            }
+        }
+    }
+    if !IsObject(aktualnySklep) {
+        MsgBox("Podaj domenę sklepu (np. notino.pl), w którym chcesz przetestować kod.", "Newsletter", "Icon! 262144")
+        return
+    }
+    reqs := AnalizujWarunkiKodu("Kod z newslettera sklepu (wklejony ręcznie z maila)", kod)
+    reqs.requiresNewsletter := true
+    isNew := true
+    for c in listaKodow {
+        if (c.code = kod) {
+            c.userSupplied := true
+            c.status := "unverified"
+            isNew := false
+            break
+        }
+    }
+    if isNew {
+        listaKodow.InsertAt(1, {
+            code: kod,
+            description: "Kod z newslettera sklepu (dodany przez użytkownika z maila)",
+            altDescriptions: [],
+            discountLabel: "Newsletter",
+            requirements: reqs,
+            sources: [{ name: "Newsletter (mail)", url: aktualnySklep.storeUrl, host: aktualnySklep.domain }],
+            sourceCount: 1,
+            duplicatesMerged: 0,
+            confidence: 95,
+            aiDetected: false,
+            aiReason: "",
+            userSupplied: true,
+            status: "unverified",
+            verifyMessage: "",
+            verifySavings: "",
+            verifyStepsDone: []
+        })
+    }
+    wybranyKod := kod
+    LogujZdarzenie("OK", "Dodano kod z newslettera: " kod " (" aktualnySklep.domain ") — rozpoczynam test w koszyku.")
+    try dlgGui.Destroy()
+    nlGui := 0
+    RozpocznijWeryfikacje([kod])
 }

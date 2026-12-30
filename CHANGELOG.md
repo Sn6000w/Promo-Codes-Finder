@@ -2,6 +2,21 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.4.5 (2026-12-30)
+### Weryfikacja według pełnych reguł kodu + moduł Newsletter / E-mail (bez hasła)
+- **Rozbudowany analizator regulaminu (`AnalizujWarunkiKodu`):** wykrywa teraz także `memberOnly` (klub, zalogowani, Smart, Premium), `paymentMethod` (`BLIK`, `PayPo`, `Visa`, `Mastercard`, `Apple Pay`, `Google Pay`, `Klarna`, `Twisto`, `PayPal`), `excludeNote` (`z wyłączeniem ...`, `nie dotyczy ...`), `maxDiscount` (`maks. do ...`) oraz szersze wzorce `minSpend` (`co najmniej`, `od kwoty`, `minimum purchase`), `minItems` (`2za1`, `3za2`, `2+ szt`), `firstOrder` i `nonSaleOnly` (`bez wyprzedaży`, `full-price`). Zwiększono zachowany kontekst opisu do `300` znaków.
+- **Weryfikator koszyka CDP zgodny z regułami (`jobs.json` + `worker.ps1`):**
+  - Przekazuje pełny zestaw reguł każdego kodu (`min_spend_cur`, `non_sale_only`, `first_order`, `member_only`, `payment_method`, `exclude_note`, `requires_newsletter`, `single_use`, `free_shipping`, `user_supplied`).
+  - Dla kodów **`nonSaleOnly`** najpierw wybiera produkty bez przekreślonej ceny (`<del>`, `<s>`, `-XX%`, `wyprzedaż`, `outlet`) przez nowy selektor `$JsFindProdFullPrice`.
+  - Dla **`minItems > 1`** sprawdza rzeczywiste zwiększenie ilości/wartości koszyka; dla **`minSpend`** porównuje kwoty wyłącznie przy zgodnej walucie i próbuje do **10** kroków zwiększania ilości (z bezpiecznym przerwaniem przy braku przyrostu).
+  - Gdy sklep odrzuci kod, którego reguły nie mogły być spełnione w automatycznym teście gościa (np. `min_spend` nieosiągnięte, `requires_app`, `requires_newsletter`, `first_order`, `member_only`, `single_use`, `non_sale_only`), zwraca uczciwy status **`condition_not_met`** z dokładnym wyjaśnieniem (zamiast błędnego `invalid`); fałszywe/nieoznaczone kody dalej zwracają `invalid`.
+  - Kolejka `Zweryfikuj wszystkie` testuje najpierw uniwersalne kody webowe (także przed nieprzetestowanymi kodami z newslettera).
+- **Nowy moduł `E-mail / NL` (przycisk w oknie głównym + menu zasobnika):**
+  - Zapisuje **wyłącznie e-mail** (szyfrowany **Windows DPAPI** w `NewsletterEmailDpapi`, maskowany w logach jako `j***@domena.pl`). **Zero pola na hasło do poczty i zero logowania IMAP.**
+  - 1-klikowe otwarcie poczty (`Gmail`, `Outlook`, `WP`, `Onet`, `Interia`, `Proton` lub własny publiczny URL `HTTPS`).
+  - Opcjonalne asystowane wypełnianie formularza newslettera (`newsletter_fill.ps1`, czysty PowerShell bez Base64): otwiera sklep w widocznej przeglądarce, zatrzymuje się na CAPTCHA, prosi o **jawne potwierdzenie** przed wpisaniem e-maila i pozostawia zgody marketingowe oraz przycisk wysyłki użytkownikowi.
+  - Sekcja **„Wklej kod z maila i sprawdź w koszyku”** (z przyciskiem *Ze schowka*) natychmiast dodaje kod i uruchamia weryfikację CDP w koszyku.
+
 ## v2.4.0 (2026-12-30)
 ### Pełny audyt kodu, zasobów, bezpieczeństwa i repozytorium
 - **Bezpieczeństwo i wycieki uchwytów w `.ahk`:**

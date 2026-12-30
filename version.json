@@ -1,8 +1,8 @@
 {
-  "version": "2.4.0",
-  "tag": "v2.4.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.4.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.4.0.ahk",
-  "sha256": "e266a28166eee941b53c4905aeebdf204231807384e6b1d59b4a05d80ea352d7",
-  "changelog": "v2.4.0: Pelny audyt linia po linii (AHK + PS + ISS + BAT + GitHub): bezpieczne zamykanie uchwytow plikow w finally (ObliczSha256Pliku, ZaladujPodgladWeryfikacjiDoRAM + limit 10 MB), ochrona SSRF po przekierowaniu HTTP (TikSkanowania), try/catch dla SetAttributes w apply_update.ps1, usuniecie 1319 zbednych wyrazen z builderow PS (-20 KB), poprawne cytowanie i ping w samoznikajacym cmd /c deinstalatora, naprawa usuwania katalogow tymczasowych w Inno Setup (FindFirst zamiast wildcard w DelTree), uzupelniona suma SHA-256 w version.json oraz odswiezone README i pipeline.png."
+  "version": "2.4.5",
+  "tag": "v2.4.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.4.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.4.5.ahk",
+  "sha256": "f4a7472493176c654595bd97fe42af247a20280037ae7651941552d65d2d93b8",
+  "changelog": "v2.4.5: Weryfikacja kodow wedlug pelnych regul regulaminu (nonSaleOnly z wyborem produktow full-price, memberOnly, paymentMethod, excludeNote, maxDiscount, firstOrder, weryfikowane minItems, walutowe minSpend do 10 iteracji i uczciwe werdykty condition_not_met) + nowy modul E-mail / Newsletter (e-mail szyfrowany Windows DPAPI bez przechowywania hasla, 1-klik otwarcie poczty, asystowane wypelnianie formularza z jawnym potwierdzeniem uzytkownika, wklejenie kodu z maila i natychmiastowy test w koszyku)."
 }
