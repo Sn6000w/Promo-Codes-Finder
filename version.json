@@ -1,8 +1,8 @@
 {
-  "version": "2.5.5",
-  "tag": "v2.5.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.5.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.5.5.ahk",
-  "sha256": "b469db5525cc45e25ae8c0f266f031e7dd27f9ac541bbea6601b33e7d3aed374",
-  "changelog": "v2.5.5: Interaktywna obsluga rejestracji newslettera w oknie GDI+ E-mail / NL — nowe pole na kod potwierdzajacy z maila (nl_otp.txt usuwany natychmiast po wczytaniu), przycisk 'Zaakceptowalem — odswiez' z potwierdzeniem, ktory odswieza strone sklepu przez CDP (Page.reload) i automatycznie wypelnia kod powitalny jesli pojawil sie na stronie, oraz zywa sesja przegladarki z pigułka 'Sesja aktywna'."
+  "version": "2.6.0",
+  "tag": "v2.6.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.6.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.6.0.ahk",
+  "sha256": "b7b8492b25292a993228325e3b453864dbad10a2d54d30185305949be1955647",
+  "changelog": "v2.6.0: Zastapiono wadliwy znak czcionki U+2709 w naglowku modalu Newsletter i E-mail (przesuniety do gory z biala kropka w Segoe UI) idealnie wycentrowana, ostra wektorowa ikona koperty rysowana bezposrednio w GDI+."
 }

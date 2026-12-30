@@ -2,6 +2,10 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.6.0 (2026-12-30)
+### Wektorowa ikona koperty w modalu `Newsletter i E-mail`
+- Zastąpiono wadliwy glif czcionki Unicode `✉` (`U+2709`, przesunięty w górę i wyświetlany z białą kropką w Segoe UI) ostrą, idealnie wycentrowaną **wektorową ikoną koperty GDI+** (`RysujZaokraglonyRect` + dwie linie klapy `fnDrawLine`).
+
 ## v2.5.5 (2026-12-30)
 ### Interaktywne potwierdzanie newslettera (kod z maila + odświeżanie strony)
 - **Nowy krok 2 w szklanym modalu GDI+ `Newsletter i E-mail` (`660×612`):**

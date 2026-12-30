@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.5.5"
+APP_VERSION := "2.6.0"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -10989,7 +10989,11 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         ; Nagłówek
         WypelnijKolo(g, mx + 20, my + 16, 40, (0x28 << 24) | (pal.accent2 & 0xFFFFFF))
         RysujZaokraglonyGradientRect(g, mx + 24, my + 20, 32, 32, 16, pal.accent1, pal.accent2, 0x90FFFFFF, 1.0)
-        RysujTekst(g, "✉", mx + 24, my + 19, 32, 32, czcionki["cardH"], 0xFFFFFFFF, formaty["center"])
+        RysujZaokraglonyRect(g, mx + 32.0, my + 30.2, 16.0, 11.6, 2.2, 0, 0xFFFFFFFF, 1.55)
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", 0xFFFFFFFF)
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.45)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 32.9, "float", my + 31.3, "float", mx + 40.0, "float", my + 36.8)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 47.1, "float", my + 31.3, "float", mx + 40.0, "float", my + 36.8)
         RysujTekst(g, "Newsletter i E-mail", mx + 66, my + 16, 290, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
         RysujTekst(g, "Bez hasła i bez IMAP — szyfrowany e-mail (DPAPI) + kod potwierdzenia", mx + 66, my + 39, 390, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
 

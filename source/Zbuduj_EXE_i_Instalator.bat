@@ -1,15 +1,15 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Promo Codes Finder 2.5.5 - Budowanie EXE i Instalatora
+title Promo Codes Finder 2.6.0 - Budowanie EXE i Instalatora
 
-set "AHK_SRC=%~dp0Promo Codes Finder 2.5.5.ahk"
+set "AHK_SRC=%~dp0Promo Codes Finder 2.6.0.ahk"
 set "BUILD_DIR=%~dp0build"
-set "OUT_EXE=%BUILD_DIR%\Promo Codes Finder 2.5.5.exe"
-set "ISS_FILE=%~dp0Promo_Codes_Finder_Installer_2.5.5.iss"
+set "OUT_EXE=%BUILD_DIR%\Promo Codes Finder 2.6.0.exe"
+set "ISS_FILE=%~dp0Promo_Codes_Finder_Installer_2.6.0.iss"
 
 echo ============================================================
-echo   Promo Codes Finder 2.5.5 - Generator EXE oraz Setup.exe
+echo   Promo Codes Finder 2.6.0 - Generator EXE oraz Setup.exe
 echo ============================================================
 echo.
 
@@ -78,7 +78,7 @@ for %%C in (
 REM Usun stare EXE, aby blad kompilacji nie przepuscil poprzedniej wersji
 if exist "%OUT_EXE%" del /F /Q "%OUT_EXE%" >nul 2>&1
 
-echo [1/2] Kompilowanie AHK do "Promo Codes Finder 2.5.5.exe"...
+echo [1/2] Kompilowanie AHK do "Promo Codes Finder 2.6.0.exe"...
 if defined APP_ICO echo [INFO] Uzywam ikony: %APP_ICO%
 if defined AHK_BASE (
     if defined APP_ICO (
@@ -107,7 +107,7 @@ if not exist "%OUT_EXE%" (
 echo [OK] Zbudowano: %OUT_EXE%
 echo.
 
-REM 2. Szukanie Inno Setup (ISCC.exe) do budowy Promo_Codes_Finder_Setup_2.5.5.exe
+REM 2. Szukanie Inno Setup (ISCC.exe) do budowy Promo_Codes_Finder_Setup_2.6.0.exe
 set "ISCC="
 for %%I in (
     "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
@@ -119,10 +119,10 @@ for %%I in (
 
 if not defined ISCC (
     echo [INFO] Nie znaleziono Inno Setup 6 ^(ISCC.exe^).
-    echo Masz juz gotowe EXE w folderze "build\Promo Codes Finder 2.5.5.exe"!
+    echo Masz juz gotowe EXE w folderze "build\Promo Codes Finder 2.6.0.exe"!
     echo Mozesz je od razu zainstalowac klikajac "Zainstaluj_Promo_Codes_Finder.bat",
     echo albo doinstalowac Inno Setup 6 ^(jrsoftware.org^) i odpalic ten skrypt ponownie,
-    echo zeby dostac pojedynczy plik Output\Promo_Codes_Finder_Setup_2.5.5.exe.
+    echo zeby dostac pojedynczy plik Output\Promo_Codes_Finder_Setup_2.6.0.exe.
     echo.
     pause
     exit /b 0
@@ -134,7 +134,7 @@ if not exist "%ISS_FILE%" (
     exit /b 1
 )
 
-echo [2/2] Budowanie instalatora Output\Promo_Codes_Finder_Setup_2.5.5.exe...
+echo [2/2] Budowanie instalatora Output\Promo_Codes_Finder_Setup_2.6.0.exe...
 "%ISCC%" "%ISS_FILE%"
 if errorlevel 1 (
     echo [BLAD] Nie udalo sie zbudowac instalatora Inno Setup.
@@ -144,6 +144,6 @@ if errorlevel 1 (
 
 echo.
 echo ============================================================
-echo   GOTOWE! Instalator: Output\Promo_Codes_Finder_Setup_2.5.5.exe
+echo   GOTOWE! Instalator: Output\Promo_Codes_Finder_Setup_2.6.0.exe
 echo ============================================================
 pause
