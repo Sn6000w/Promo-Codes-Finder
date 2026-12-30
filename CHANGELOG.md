@@ -2,6 +2,15 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.6.5 (2026-12-30)
+### Naprawa krytyczna Ollama (`qwen3.5:4b` / `qwen3.5:9b`), błędów HTTP 400/404 i domen siostrzanych
+- **Ollama `think: false` + `num_ctx: 8192`:** modele rozumujące (`qwen3.5:4b` / `qwen3.5:9b`) bez flagi `think: false` zwracały pusty `message.content` (cały budżet tokenów trafiał do `message.thinking`) — dodano `think: false` oraz `num_ctx: 8192` w `WyslijZapytanieAiSurowe()` i `worker.ps1` `Invoke-AiJson` (+ automatyczny retry bez `think` dla starszych modeli oraz fallback odczytu JSON z `thinking`).
+- **Eliminacja fałszywego „zwrócił 404” przy `HTTP 400 context length`:** `SprawdzAktywneZadaniaAI()` i `TikTestuAI()` nie traktują już słowa `"model"` w komunikacie błędu długości kontekstu jako brakującego modelu. Zamiast tego automatycznie **skracają partię do 45% i ponawiają analizę** (`ctxRetried`), a log pokazuje realny kod HTTP (np. `HTTP 400`).
+- **Bezpieczne porcjowanie korpusu dla Ollama:** zmniejszono rozmiar partii z `18 000 zn. × 1` do **`6 500 zn. × 3`** (max **`2 200 zn./stronę`** z priorytetem linii `[JSON_KOD]` / `[ATTR_KOD]` / `%` / `zł` / `kod`).
+- **`TikProbeOllama()`:** sprawdza przy starcie, czy zapisany model Ollama faktycznie istnieje w `/api/tags`.
+- **`CzyStronaPasujeDoSklepu()`:** ścisłe granice nazwy marki w hostach i URL-ach — odrzuca siostrzane sklepy o sklejonej nazwie (np. `empikfoto.pl` dla `empik.com`), zachowując `www.empik.com` i portale typu `rabatarnia.pl/sklep/empik`.
+- **Potwierdzone na żywo (`qwen3.5:4b`, `6 KB` korpus):** `4,9 s`, `1 592` tokenów, czyste JSON bez błędu `400`/`404`.
+
 ## v2.6.0 (2026-12-30)
 ### Wektorowa ikona koperty w modalu `Newsletter i E-mail`
 - Zastąpiono wadliwy glif czcionki Unicode `✉` (`U+2709`, przesunięty w górę i wyświetlany z białą kropką w Segoe UI) ostrą, idealnie wycentrowaną **wektorową ikoną koperty GDI+** (`RysujZaokraglonyRect` + dwie linie klapy `fnDrawLine`).

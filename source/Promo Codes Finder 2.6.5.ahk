@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.6.0"
+APP_VERSION := "2.6.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -1200,6 +1200,20 @@ TikProbeOllama() {
                         aiModel := aiOllamaModele[1]
                         aiBaseUrl := "http://127.0.0.1:11434"
                         LogujZdarzenie("OK", "AI: wykryto lokalne Ollama (" aiModel ") — gotowe do wykrywania kuponów bez klucza API")
+                    } else if (StrLower(aiProvider) = "ollama") {
+                        mFound := false
+                        for om in aiOllamaModele {
+                            if (StrLower(om) = StrLower(aiModel)) {
+                                mFound := true
+                                break
+                            }
+                        }
+                        if (!mFound && aiOllamaModele.Length > 0) {
+                            staryM := aiModel
+                            aiModel := aiOllamaModele[1]
+                            ZapiszUstawienia()
+                            LogujZdarzenie("INFO", "Ollama: zapisany model " staryM " nie jest zainstalowany — przełączono na " aiModel)
+                        }
                     }
                 }
             }
@@ -1927,11 +1941,24 @@ TikTestuAI() {
             return
         }
 
-        errMsg := WyciagnijBladApiAI(body, 150)
+        errMsg := WyciagnijBladApiAI(body, 220)
         if (errMsg != "") {
             LogujZdarzenie("WARN", "AI Test HTTP " st " (" t.model "): " errMsg)
         }
-        if (st = 404 || (st = 400 && InStr(StrLower(errMsg), "model"))) {
+        errLowT := StrLower(errMsg)
+        jestCtxT := (st = 400 && RegExMatch(errLowT, "context length|longer than|too long|token limit|num_ctx|maximum context|exceeds.*context"))
+        jestThinkT := (st = 400 && RegExMatch(errLowT, "\bthink\b"))
+        if (jestThinkT && !(t.HasProp("noThinkRetried") && t.noThinkRetried)) {
+            t.noThinkRetried := true
+            reqNoT := WyslijZapytanieAiSurowe(t.prov, t.key, t.model, t.url, 'Respond ONLY with valid JSON: {"ok":true}', 'Return {"ok":true}', false, true, 24000, 512, false)
+            if reqNoT {
+                t.req := reqNoT
+                t.startTick := A_TickCount
+                t.lastSec := 0
+                return
+            }
+        }
+        if (st = 404 || (st = 400 && !jestCtxT && !jestThinkT && RegExMatch(errLowT, "model.*(?:not found|does not exist|deprecated|retired|unavailable|no longer|unknown|invalid)|unknown model|invalid model|deprecated|no longer available"))) {
             t.origStatus := st
             t.origErr := errMsg
             t.hintModel := WyciagnijZalecanyModelZBledu(errMsg, t.model)
@@ -4133,20 +4160,33 @@ CzyStronaPasujeDoSklepu(htmlText, sourceUrl, storeInfo, sourceTier := "portal") 
         return true
     }
     uLow := StrLower(sourceUrl)
-    if (InStr(uLow, slug) || (dash != "" && InStr(uLow, dash)) || (dom != "" && InStr(uLow, dom))) {
+    hostLow := WyciagnijHostZUrl(sourceUrl)
+    escSlug := RegExReplace(slug, "([\\.*?+[\]{}|()^$])", "\$1")
+    escDash := (dash != "") ? RegExReplace(dash, "([\\.*?+[\]{}|()^$])", "\$1") : ""
+    if (dom != "" && (hostLow = dom || (StrLen(hostLow) > StrLen(dom) && SubStr(hostLow, -(StrLen(dom) + 1)) = "." dom))) {
+        return true
+    }
+    ; Odrzuć siostrzane sklepy o sklejonej nazwie (np. empikfoto.pl dla empik.com)
+    if (hostLow != "" && RegExMatch(hostLow, "(?<![a-z0-9])" escSlug "[a-z]{2,}\.")) {
+        if !RegExMatch(hostLow, "(?<![a-z0-9])" escSlug "(?:pl|com|eu|de|uk|net|org)\.") {
+            return false
+        }
+    }
+    if (dom != "" && InStr(uLow, dom)) {
+        return true
+    }
+    if (RegExMatch(uLow, "(?<![a-z0-9])" escSlug "(?![a-z0-9])") || (escDash != "" && RegExMatch(uLow, "(?<![a-z0-9])" escDash "(?![a-z0-9])"))) {
         return true
     }
     if RegExMatch(htmlText, "is)<title[^>]*>(.*?)</title>", &mt) {
         tl := StrLower(OczyscTekst(mt[1]))
-        tlFlat := RegExReplace(tl, "[^a-z0-9]+", "")
-        if (InStr(tlFlat, slug) || (dom != "" && InStr(tl, dom))) {
+        if ((dom != "" && InStr(tl, dom)) || RegExMatch(tl, "(?<![a-z0-9])" escSlug "(?![a-z0-9])")) {
             return true
         }
     }
     if RegExMatch(htmlText, "is)<h1[^>]*>(.*?)</h1>", &mh) {
         hl := StrLower(UsunTagiHtml(mh[1]))
-        hlFlat := RegExReplace(hl, "[^a-z0-9]+", "")
-        if (InStr(hlFlat, slug)) {
+        if (RegExMatch(hl, "(?<![a-z0-9])" escSlug "(?![a-z0-9])")) {
             return true
         }
     }
@@ -4864,7 +4904,7 @@ JsonEscapeAscii(s) {
     return out
 }
 
-WyslijZapytanieAiSurowe(prov, apiKey, model, baseUrl, sysPrompt, userPrompt, useLiveSearch := false, asyncMode := true, recvTimeoutMs := 50000, maxTokens := 0) {
+WyslijZapytanieAiSurowe(prov, apiKey, model, baseUrl, sysPrompt, userPrompt, useLiveSearch := false, asyncMode := true, recvTimeoutMs := 50000, maxTokens := 0, allowThinkFlag := true) {
     p := StrLower(Trim(prov))
     url := ""
     body := ""
@@ -4886,7 +4926,7 @@ WyslijZapytanieAiSurowe(prov, apiKey, model, baseUrl, sysPrompt, userPrompt, use
         ep := (Trim(baseUrl) != "") ? RTrim(Trim(baseUrl), "/") : "http://127.0.0.1:11434"
         ep := RegExReplace(ep, "i)/api/(?:chat|tags)$", "")
         url := ep "/api/chat"
-        body := '{"model":"' JsonEscapeAscii(model) '","stream":false,"format":"json","options":{"temperature":0.05' (maxTokens > 0 ? (',"num_predict":' Integer(maxTokens)) : '') '},"messages":[{"role":"system","content":"' JsonEscapeAscii(sysPrompt) '"},{"role":"user","content":"' JsonEscapeAscii(userPrompt) '"}]}'
+        body := '{"model":"' JsonEscapeAscii(model) '","stream":false,' (allowThinkFlag ? '"think":false,' : '') '"format":"json","options":{"temperature":0.05,"num_ctx":8192' (maxTokens > 0 ? (',"num_predict":' Integer(maxTokens)) : '') '},"messages":[{"role":"system","content":"' JsonEscapeAscii(sysPrompt) '"},{"role":"user","content":"' JsonEscapeAscii(userPrompt) '"}]}'
     } else {
         url := (Trim(baseUrl) != "") ? Trim(baseUrl) : PobierzDomyslnyUrlAI(p)
         hdrs["Authorization"] := "Bearer " apiKey
@@ -4996,8 +5036,18 @@ WyciagnijTekstZOdpowiedziAI(prov, respBody, outGroundSources := 0) {
         return ""
     }
     if (p = "ollama") {
-        if (j.Has("message") && (j["message"] is Map) && j["message"].Has("content")) {
-            return String(j["message"]["content"])
+        if (j.Has("message") && (j["message"] is Map)) {
+            msgObj := j["message"]
+            cStr := msgObj.Has("content") ? Trim(String(msgObj["content"])) : ""
+            if (cStr != "") {
+                return cStr
+            }
+            if (msgObj.Has("thinking")) {
+                thStr := String(msgObj["thinking"])
+                if (InStr(thStr, "{") && InStr(thStr, "coupons")) {
+                    return thStr
+                }
+            }
         }
         return ""
     }
@@ -5080,11 +5130,11 @@ WyslijZapytanieAiLiveSearch(storeInfo) {
     return WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sysP, usrP, true, true, 50000, 2048)
 }
 
-WyslijZapytanieAiEkstrakcja(storeInfo, batchTekst) {
+WyslijZapytanieAiEkstrakcja(storeInfo, batchTekst, allowThinkFlag := true) {
     global aiProvider, aiApiKey, aiModel, aiBaseUrl
     sysP := ZbudujSystemPromptAI(storeInfo, false)
     usrP := "Docelowy sklep: " storeInfo.domain " (" storeInfo.brand "). Dzisiejsza data: " A_YYYY "-" A_MM "-" A_DD ".`nPrzeanalizuj ponizsze zrodla i zwroc WYLACZNIE JSON z prawdziwymi, pelnymi, aktualnymi kodami rabatowymi obecnymi doslownie w tekscie:`n`n" batchTekst
-    return WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sysP, usrP, false, true, 50000, 2048)
+    return WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sysP, usrP, false, true, 50000, 2048, allowThinkFlag)
 }
 
 PrzetworzOdpowiedzAI(respBody, typZadania, batchCorpus, storeInfo) {
@@ -5721,12 +5771,34 @@ SprawdzAktywneZadaniaAI() {
                         LogujZdarzenie("SCAN", "✦ " etyk ": brak nowych aktywnych kodów w tej partii")
                     }
                 } else {
-                    errMsg := WyciagnijBladApiAI(body, 140)
+                    errMsg := WyciagnijBladApiAI(body, 220)
                     bylRetry := (z.HasProp("retried") && z.retried)
+                    bylCtxRetry := (z.HasProp("ctxRetried") && z.ctxRetried)
+                    bylThinkRetry := (z.HasProp("noThinkRetried") && z.noThinkRetried)
                     errLow := StrLower(errMsg)
-                    jestBladModelu := (st = 404 || (st = 400 && RegExMatch(errLow, "model|not found|deprecated|no longer available")))
-                    if (jestBladModelu && !bylRetry) {
-                        LogujZdarzenie("WARN", "Model AI " aiModel " zwrócił 404 — automatycznie przełączam na aktywny model...")
+                    jestBladKontekstu := (st = 400 && RegExMatch(errLow, "context length|longer than|too long|token limit|num_ctx|maximum context|exceeds.*context|prompt.*too"))
+                    jestBladThink := (st = 400 && RegExMatch(errLow, "\bthink\b"))
+                    jestBladModelu := (st = 404 || (st = 400 && !jestBladKontekstu && !jestBladThink && RegExMatch(errLow, "model.*(?:not found|does not exist|deprecated|retired|unavailable|no longer|unknown|invalid)|unknown model|invalid model|deprecated|no longer available")))
+                    if (jestBladThink && !bylThinkRetry && z.typ = "extract") {
+                        LogujZdarzenie("INFO", "Model " aiModel " nie wspiera opcji think=false — ponawiam bez tej flagi...")
+                        reqNT := WyslijZapytanieAiEkstrakcja(aktualnySklep, z.corpusText, false)
+                        if reqNT {
+                            skanAiZadania.Push({ req: reqNT, typ: z.typ, batchIdx: z.batchIdx, startTick: A_TickCount, corpusText: z.corpusText, noThinkRetried: true, ctxRetried: bylCtxRetry })
+                        }
+                    } else if (jestBladKontekstu && !bylCtxRetry && z.typ = "extract" && StrLen(z.corpusText) > 1800) {
+                        newLim := Max(1500, Floor(StrLen(z.corpusText) * 0.45))
+                        shrunk := SubStr(z.corpusText, 1, newLim)
+                        lastNl := InStr(shrunk, "`n", , -1)
+                        if (lastNl > 800) {
+                            shrunk := SubStr(shrunk, 1, lastNl - 1)
+                        }
+                        LogujZdarzenie("WARN", "Prompt partii #" z.batchIdx " przekroczył limit kontekstu " aiModel " — skracam do " StrLen(shrunk) " zn. i ponawiam...")
+                        reqSh := WyslijZapytanieAiEkstrakcja(aktualnySklep, shrunk, !bylThinkRetry)
+                        if reqSh {
+                            skanAiZadania.Push({ req: reqSh, typ: z.typ, batchIdx: z.batchIdx, startTick: A_TickCount, corpusText: shrunk, ctxRetried: true, noThinkRetried: bylThinkRetry })
+                        }
+                    } else if (jestBladModelu && !bylRetry) {
+                        LogujZdarzenie("WARN", "Model AI " aiModel " zwrócił HTTP " st " — automatycznie przełączam na aktywny model...")
                         pLow := StrLower(aiProvider)
                         wybranyJuz := WyciagnijZalecanyModelZBledu(errMsg, aiModel)
                         if (wybranyJuz = "" && aiLiveModele.Has(pLow)) {
@@ -5796,22 +5868,40 @@ UruchomAnalizeKorpusuAI() {
     SortujTabliceMalejaco(skanKorpus, (a, b) => (DocScore(a) > DocScore(b)))
 
     isOllama := (StrLower(Trim(aiProvider)) = "ollama")
-    maxBatchChars := isOllama ? 18000 : 26000
-    maxBatches := isOllama ? 1 : 2
+    maxBatchChars := isOllama ? 6500 : 24000
+    maxPerDocChars := isOllama ? 2200 : 6000
+    maxBatches := isOllama ? 3 : 2
     batches := []
     curTxt := ""
+    sentDocs := 0
+    totalSentChars := 0
     for doc in skanKorpus {
-        if (StrLen(curTxt) + StrLen(doc.text) > maxBatchChars && curTxt != "") {
+        dTxt := doc.text
+        if (StrLen(dTxt) > maxPerDocChars) {
+            kept := ""
+            for ln in StrSplit(dTxt, "`n") {
+                if (InStr(ln, "[JSON_KOD]") || InStr(ln, "[ATTR_KOD]") || InStr(ln, "KOD_") || InStr(ln, "%") || RegExMatch(ln, "i)(?:zł|pln|eur|kod|kupon|rabat|promo|http)")) {
+                    if (StrLen(kept) + StrLen(ln) + 1 <= maxPerDocChars) {
+                        kept .= ln "`n"
+                    }
+                }
+            }
+            dTxt := (StrLen(kept) >= 240) ? RTrim(kept, "`n") : SubStr(dTxt, 1, maxPerDocChars)
+        }
+        if (StrLen(curTxt) + StrLen(dTxt) + 1 > maxBatchChars && curTxt != "") {
             batches.Push(curTxt)
+            totalSentChars += StrLen(curTxt)
             curTxt := ""
             if (batches.Length >= maxBatches) {
                 break
             }
         }
-        curTxt .= doc.text "`n"
+        curTxt .= dTxt "`n"
+        sentDocs += 1
     }
     if (curTxt != "" && batches.Length < maxBatches) {
         batches.Push(curTxt)
+        totalSentChars += StrLen(curTxt)
     }
 
     for bIdx, bTxt in batches {
@@ -5820,7 +5910,7 @@ UruchomAnalizeKorpusuAI() {
             skanAiZadania.Push({ req: reqAi, typ: "extract", batchIdx: bIdx, startTick: A_TickCount, corpusText: bTxt })
         }
     }
-    LogujZdarzenie("SCAN", "✦ Wysłano " skanKorpus.Length " oczyszczonych stron w " batches.Length " partii(ach) do analizy AI (" NazwaDostawcyAI() ")...")
+    LogujZdarzenie("SCAN", "✦ Wysłano " sentDocs "/" skanKorpus.Length " oczyszczonych stron w " batches.Length " partii(ach) (" totalSentChars " zn.) do analizy AI (" NazwaDostawcyAI() ")...")
     UstawStatusBazy("✦ AI analizuje " skanKorpus.Length " pobranych stron pod kątem prawdziwych kuponów...", PobierzPaleteMotywu().accent1)
 }
 
@@ -6518,8 +6608,9 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "            $bodyObj = @{`n"
     ps .= "                model = $model`n"
     ps .= "                stream = $false`n"
+    ps .= "                think = $false`n"
     ps .= "                format = 'json'`n"
-    ps .= "                options = @{ temperature = 0.05; num_predict = 1024 }`n"
+    ps .= "                options = @{ temperature = 0.05; num_predict = 1024; num_ctx = 8192 }`n"
     ps .= "                messages = @(`n"
     ps .= "                    @{ role = 'system'; content = $SysPrompt },`n"
     ps .= "                    @{ role = 'user'; content = $UserPrompt }`n"

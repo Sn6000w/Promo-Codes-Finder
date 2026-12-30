@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0",
-  "tag": "v2.6.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.6.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.6.0.ahk",
-  "sha256": "b7b8492b25292a993228325e3b453864dbad10a2d54d30185305949be1955647",
-  "changelog": "v2.6.0: Zastapiono wadliwy znak czcionki U+2709 w naglowku modalu Newsletter i E-mail (przesuniety do gory z biala kropka w Segoe UI) idealnie wycentrowana, ostra wektorowa ikona koperty rysowana bezposrednio w GDI+."
+  "version": "2.6.5",
+  "tag": "v2.6.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.6.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.6.5.ahk",
+  "sha256": "598cb428c414a1c83c8d5f21ebcc2f84baf59387ba3862e30d28b12450b9d9eb",
+  "changelog": "v2.6.5: Naprawa krytyczna lokalnego Ollama (qwen3.5:4b / qwen3.5:9b): dodano think:false + num_ctx:8192 (eliminuje puste odpowiedzi z modeli thinking oraz HTTP 400 context length), bezpieczne dzielenie na partie 6500 zn. x 3 (limit 2200 zn./strone z priorytetem linii kuponowych), automatyczne skracanie i ponowienie przy HTTP 400 context length zamiast falszywego przelaczania modelu jako '404', weryfikacja zainstalowanego modelu w TikProbeOllama oraz filtr granic marki w CzyStronaPasujeDoSklepu (odrzuca np. empikfoto.pl dla empik.com)."
 }
