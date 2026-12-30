@@ -4,7 +4,7 @@
 
 <br/><br/>
 
-<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.3.5" height="32"/></a>
+<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.4.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/windows.png" alt="Windows 10 / 11" height="32"/></a>
 <a href="https://www.autohotkey.com/"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/autohotkey.png" alt="AutoHotkey v2.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/releases.png" alt="GitHub Releases" height="32"/></a>
@@ -31,10 +31,10 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Jak działa silnik v2.3.5?
+## Jak działa silnik v2.4.0?
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.3.5" width="100%"/>
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.4.0" width="100%"/>
 </p>
 
 ## Co potrafi aplikacja?
@@ -67,7 +67,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Wynik weryfikacji na żywo (v2.3.0)
+## Wynik weryfikacji na żywo (silnik v2.3.0+ / v2.4.0)
 
 - **notino.pl (`SALE`):** automatyczne wyszukanie perfum, dodanie do koszyka i realne obniżenie ceny z **`268,50 zł`** do **`214,80 zł`** (**`-53,70 zł` / `-20%`**). Testowy kod `PCFZZZTEST999` poprawnie oznaczony jako `NIE DZIAŁA` (`Nie rozpoznano tego kodu`).
 - **x-kom.pl (`30NASM370D`):** automatyczne zamknięcie banera cookies, wyszukanie `silver monkey`, dodanie produktu do koszyka i realne obniżenie ceny z **`119,00 zł`** do **`83,30 zł`** (**`-35,70 zł` / `-30%`**), a następnie czyste usunięcie kodu.
@@ -90,7 +90,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 - **Automatyczne aktualizacje z GitHuba (domyślne, stałe repo):** aplikacja jest **fabrycznie zablokowana** na oficjalne repozytorium `Sn6000w/Promo-Codes-Finder` — użytkownik nie może zmienić adresu źródła GitHub w interfejsie, zasobniku ani rejestrze. Każda pobrana paczka jest sprawdzana pod kątem hosta HTTPS, limitu rozmiaru (40 MB), **sumy kontrolnej SHA-256** oraz ochrony **Zip-Slip / Zip-Bomb**.
 - **Tryb lokalnego ZIP (opcjonalny):** nowsze paczki `Promo Codes Finder X.Y.Z.zip / .exe / .ahk` wrzucone do folderu `Pobrane\Promo Codes Finder Updates` albo bezpośrednio do **`Pobrane` (`%USERPROFILE%\Downloads`)** są wykrywane automatycznie (folder można zmienić przez `Ustaw_Folder_Update.bat`).
-- **Bezpieczeństwo:** klucz API jest szyfrowany przez **Windows DPAPI** (`AiApiKeyDpapi`), maskowany w logach, a `jobs.json` jest kasowany natychmiast po wczytaniu do RAM. Wymuszony jest **HTTPS / TLS 1.2+**, blokada SSRF, usunięty wildcard CORS z CDP, limity tokenów i ochrona przed **Zip-Slip / Zip-Bomb**.
+- **Bezpieczeństwo:** klucz API jest szyfrowany przez **Windows DPAPI** (`AiApiKeyDpapi`), maskowany w logach, a `jobs.json` jest kasowany natychmiast po wczytaniu do RAM. Wymuszony jest **HTTPS / TLS 1.2+**, blokada SSRF (także po przekierowaniach HTTP), limit 10 MB podglądu w RAM, bezpieczne zamykanie uchwytów plików w `finally`, usunięty wildcard CORS z CDP, limity tokenów oraz ochrona **Zip-Slip / Zip-Bomb**.
 - **Odinstalowanie:** kliknij *Odinstaluj całkowicie...* w ikonie aplikacji obok zegara albo uruchom `Odinstaluj_Promo_Codes_Finder.bat` — usuwa pliki, skróty, autostart, foldery tymczasowe `PCF_*` oraz wpisy w rejestrze.
 
 <details>
@@ -100,7 +100,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 1. Zainstaluj **[AutoHotkey v2.0](https://www.autohotkey.com/)** (i opcjonalnie **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**).
 2. Rozpakuj paczkę i uruchom **`Zbuduj_EXE_i_Instalator.bat`** (automatycznie wykrywa `Ahk2Exe.exe`, `AutoHotkey64.exe` oraz lokalny plik `promo_codes_finder.ico`).
-3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.3.5.exe` oraz `Output\Promo_Codes_Finder_Setup_2.3.5.exe`.
+3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.4.0.exe` oraz `Output\Promo_Codes_Finder_Setup_2.4.0.exe`.
 
 </details>
 
@@ -113,8 +113,8 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 6 plików (bez `.ico`
 
 | Plik | Rola |
 | :--- | :--- |
-| `Promo Codes Finder 2.3.5.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
-| `Promo_Codes_Finder_Installer_2.3.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Promo Codes Finder 2.4.0.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
+| `Promo_Codes_Finder_Installer_2.4.0.iss` | Skrypt instalatora Inno Setup 6 (PL) |
 | `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
 | `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
 | `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
@@ -168,5 +168,9 @@ Pobierz i uruchom raz najnowszą paczkę z **[Releases](https://github.com/Sn600
 ---
 
 ## Licencja
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/icon.png" alt="Ikona Promo Codes Finder" width="64" height="64"/>
+</p>
 
 Projekt udostępniany na licencji **[MIT](LICENSE)** — możesz go swobodnie używać, modyfikować i rozwijać.

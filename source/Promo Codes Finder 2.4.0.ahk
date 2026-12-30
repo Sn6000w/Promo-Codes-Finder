@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.3.5"
+APP_VERSION := "2.4.0"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
@@ -2809,7 +2809,7 @@ ObliczSha256Pliku(sciezkaPliku) {
     if (!FileExist(sciezkaPliku)) {
         return ""
     }
-    hAlg := 0, hHash := 0, hFile := 0
+    hAlg := 0, hHash := 0, f := 0
     try {
         if (DllCall("bcrypt\BCryptOpenAlgorithmProvider", "ptr*", &hAlg, "wstr", "SHA256", "ptr", 0, "uint", 0, "int") != 0 || !hAlg) {
             return ""
@@ -2824,11 +2824,9 @@ ObliczSha256Pliku(sciezkaPliku) {
         buf := Buffer(65536, 0)
         while ((nRead := f.RawRead(buf, 65536)) > 0) {
             if (DllCall("bcrypt\BCryptHashData", "ptr", hHash, "ptr", buf.Ptr, "uint", nRead, "uint", 0, "int") != 0) {
-                f.Close()
                 return ""
             }
         }
-        f.Close()
         digest := Buffer(32, 0)
         if (DllCall("bcrypt\BCryptFinishHash", "ptr", hHash, "ptr", digest.Ptr, "uint", 32, "uint", 0, "int") != 0) {
             return ""
@@ -2841,6 +2839,9 @@ ObliczSha256Pliku(sciezkaPliku) {
     } catch {
         return ""
     } finally {
+        if IsObject(f) {
+            try f.Close()
+        }
         if hHash {
             DllCall("bcrypt\BCryptDestroyHash", "ptr", hHash)
         }
@@ -5194,227 +5195,227 @@ UruchomHarvestCDP(storeInfo) {
 
 ZbudujSkryptHarvestCDP(workDir) {
     ps := ""
-    ps .= "$ErrorActionPreference = 'SilentlyContinue'" ((1) ? "`n" : "")
-    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12" ((1) ? "`n" : "")
-    ps .= "$WorkDir = '__WORKDIR__'" ((1) ? "`n" : "")
-    ps .= "$Jobs = Get-Content -LiteralPath (Join-Path $WorkDir 'harvest_jobs.json') -Raw -Encoding UTF8 | ConvertFrom-Json" ((1) ? "`n" : "")
-    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'" ((1) ? "`n" : "")
-    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'" ((1) ? "`n" : "")
-    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Write-Atomic([string]$Path, [string]$Text) {" ((1) ? "`n" : "")
-    ps .= "    $t = $Path + '.tmp'" ((1) ? "`n" : "")
-    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))" ((1) ? "`n" : "")
-    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)" ((1) ? "`n" : "")
-    ps .= "$Listener.Start()" ((1) ? "`n" : "")
-    ps .= "$Port = $Listener.LocalEndpoint.Port" ((1) ? "`n" : "")
-    ps .= "$Listener.Stop()" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$q = [char]34" ((1) ? "`n" : "")
-    ps .= "$argParts = @(" ((1) ? "`n" : "")
-    ps .= "    '--remote-debugging-port=' + $Port," ((1) ? "`n" : "")
-    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q," ((1) ? "`n" : "")
-    ps .= "    '--window-size=1280,800'," ((1) ? "`n" : "")
-    ps .= "    '--lang=pl-PL'," ((1) ? "`n" : "")
-    ps .= "    '--no-first-run'," ((1) ? "`n" : "")
-    ps .= "    '--no-default-browser-check'," ((1) ? "`n" : "")
-    ps .= "    '--disable-popup-blocking'," ((1) ? "`n" : "")
-    ps .= "    '--disable-blink-features=AutomationControlled'," ((1) ? "`n" : "")
-    ps .= "    '--headless=new'," ((1) ? "`n" : "")
-    ps .= "    'about:blank'" ((1) ? "`n" : "")
-    ps .= ")" ((1) ? "`n" : "")
-    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList ($argParts -join ' ') -PassThru" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$WsUrl = ''" ((1) ? "`n" : "")
-    ps .= "for ($w = 0; $w -lt 48; $w++) {" ((1) ? "`n" : "")
-    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "    Start-Sleep -Milliseconds 220" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2" ((1) ? "`n" : "")
-    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1" ((1) ? "`n" : "")
-    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$results = New-Object System.Collections.Generic.List[object]" ((1) ? "`n" : "")
-    ps .= "if (-not $WsUrl) {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
-    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
-    ps .= "    exit 0" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()" ((1) ? "`n" : "")
-    ps .= "try {" ((1) ? "`n" : "")
-    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "} catch {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
-    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
-    ps .= "    exit 0" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$script:CmdId = 0" ((1) ? "`n" : "")
-    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 10000) {" ((1) ? "`n" : "")
-    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }" ((1) ? "`n" : "")
-    ps .= "    $script:CmdId++" ((1) ? "`n" : "")
-    ps .= "    $id = $script:CmdId" ((1) ? "`n" : "")
-    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 8 -Compress)" ((1) ? "`n" : "")
-    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)" ((1) ? "`n" : "")
-    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)" ((1) ? "`n" : "")
-    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "        $buf = New-Object byte[] 65536" ((1) ? "`n" : "")
-    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {" ((1) ? "`n" : "")
-    ps .= "            $ms = New-Object System.IO.MemoryStream" ((1) ? "`n" : "")
-    ps .= "            do {" ((1) ? "`n" : "")
-    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }" ((1) ? "`n" : "")
-    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }" ((1) ? "`n" : "")
-    ps .= "            } while (-not $r.EndOfMessage)" ((1) ? "`n" : "")
-    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())" ((1) ? "`n" : "")
-    ps .= "            $ms.Dispose()" ((1) ? "`n" : "")
-    ps .= "            try {" ((1) ? "`n" : "")
-    ps .= "                $obj = $txt | ConvertFrom-Json" ((1) ? "`n" : "")
-    ps .= "                if ($obj.id -eq $id) { return $obj.result }" ((1) ? "`n" : "")
-    ps .= "            } catch {}" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    } catch {} finally { $cts.Dispose() }" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Eval-JS([string]$Expr) {" ((1) ? "`n" : "")
-    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }" ((1) ? "`n" : "")
-    ps .= "    if ($r -and $r.result) { return $r.result.value }" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "$uaStr = ''" ((1) ? "`n" : "")
-    ps .= "try {" ((1) ? "`n" : "")
-    ps .= "    $bVer = Send-CDP 'Browser.getVersion' @{} 4000" ((1) ? "`n" : "")
-    ps .= "    if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }" ((1) ? "`n" : "")
-    ps .= "} catch {}" ((1) ? "`n" : "")
-    ps .= "if ($uaStr) {" ((1) ? "`n" : "")
-    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "} else {" ((1) ? "`n" : "")
-    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsExtractPage = @'" ((1) ? "`n" : "")
-    ps .= "(function(){" ((1) ? "`n" : "")
-    ps .= "  var title = (document.title || `"`").trim();" ((1) ? "`n" : "")
-    ps .= "  var bodyTxt = (document.body ? document.body.innerText : `"`") || `"`";" ((1) ? "`n" : "")
-    ps .= "  var low = (title + `" `" + bodyTxt.slice(0, 1500)).toLowerCase();" ((1) ? "`n" : "")
-    ps .= "  if (/(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jesteś botem|access denied|403 forbidden)/.test(low)) {" ((1) ? "`n" : "")
-    ps .= "    return `"`";" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var attrs = [];" ((1) ? "`n" : "")
-    ps .= "  var nodes = document.querySelectorAll(`"[data-code],[data-coupon],[data-coupon-code],[data-voucher],[data-voucher-code],[data-clipboard-text],[data-clipboard-code],[data-promo-code],[data-promo],[data-copy-code1],[data-copy-code2],[data-copy-code],[data-offer-code]`");" ((1) ? "`n" : "")
-    ps .= "  for (var n of nodes) {" ((1) ? "`n" : "")
-    ps .= "    var v = (n.getAttribute(`"data-code`") || n.getAttribute(`"data-coupon`") || n.getAttribute(`"data-coupon-code`") || n.getAttribute(`"data-voucher`") || n.getAttribute(`"data-voucher-code`") || n.getAttribute(`"data-clipboard-text`") || n.getAttribute(`"data-clipboard-code`") || n.getAttribute(`"data-promo-code`") || n.getAttribute(`"data-promo`") || n.getAttribute(`"data-copy-code1`") || n.getAttribute(`"data-copy-code2`") || n.getAttribute(`"data-copy-code`") || n.getAttribute(`"data-offer-code`") || `"`").trim();" ((1) ? "`n" : "")
-    ps .= "    if (v && v.length >= 3 && v.length <= 28 && !/^https?:/i.test(v)) {" ((1) ? "`n" : "")
-    ps .= "      var ctx = (n.getAttribute(`"data-title`") || n.getAttribute(`"title`") || (n.parentElement ? n.parentElement.innerText : `"`") || `"`").replace(/\s+/g, `" `").trim().slice(0, 200);" ((1) ? "`n" : "")
-    ps .= "      attrs.push(`"KOD_ATRYBUT: `" + v + `" | `" + ctx);" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if (attrs.length >= 40) break;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var boxHits = [];" ((1) ? "`n" : "")
-    ps .= "  var bNodes = document.querySelectorAll(`"code, kbd, .coupon-code, .promo-code, .voucher-code`");" ((1) ? "`n" : "")
-    ps .= "  for (var bn of bNodes) {" ((1) ? "`n" : "")
-    ps .= "    var bt = (bn.textContent || `"`").trim();" ((1) ? "`n" : "")
-    ps .= "    if (bt && bt.length >= 3 && bt.length <= 26 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(bt)) {" ((1) ? "`n" : "")
-    ps .= "      var pCtx = (bn.parentElement && bn.parentElement.parentElement ? bn.parentElement.parentElement.innerText : (bn.parentElement ? bn.parentElement.innerText : `"`")).replace(/\s+/g, `" `").trim().slice(0, 180);" ((1) ? "`n" : "")
-    ps .= "      boxHits.push(`"KOD_BOX: `" + bt + `" | `" + pCtx);" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if (boxHits.length >= 35) break;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var jsonHits = [];" ((1) ? "`n" : "")
-    ps .= "  var scripts = document.querySelectorAll(`"script#__NEXT_DATA__,script[type='application/ld+json'],script`");" ((1) ? "`n" : "")
-    ps .= "  var jRe = /`"(?:couponCode|voucherCode|promoCode|discountCode|coupon_code|promo_code|voucher_code)`"\s*:\s*`"([A-Za-z0-9_*-]{3,28})`"/g;" ((1) ? "`n" : "")
-    ps .= "  var rscRe = /\\`"code\\`"\s*:\s*\\`"([A-Za-z0-9_-]{3,28})\\`"/g;" ((1) ? "`n" : "")
-    ps .= "  var capRe = /`"caption`"\s*:\s*`"([^`"]{10,240})`"/g;" ((1) ? "`n" : "")
-    ps .= "  for (var sc of scripts) {" ((1) ? "`n" : "")
-    ps .= "    var st = sc.textContent || `"`";" ((1) ? "`n" : "")
-    ps .= "    if (!st || st.length > 450000) continue;" ((1) ? "`n" : "")
-    ps .= "    jRe.lastIndex = 0;" ((1) ? "`n" : "")
-    ps .= "    var jm;" ((1) ? "`n" : "")
-    ps .= "    while ((jm = jRe.exec(st)) !== null) {" ((1) ? "`n" : "")
-    ps .= "      var sn = st.slice(Math.max(0, jm.index - 220), Math.min(st.length, jm.index + 260));" ((1) ? "`n" : "")
-    ps .= "      if (/`"(?:isExpired|expired)`"\s*:\s*true|`"(?:isActive|active)`"\s*:\s*false/i.test(sn)) continue;" ((1) ? "`n" : "")
-    ps .= "      jsonHits.push(`"KOD_JSON: `" + jm[1] + `" | `" + sn.replace(/\s+/g, `" `").slice(0, 140));" ((1) ? "`n" : "")
-    ps .= "      if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if (st.indexOf('\\`"code\\`"') !== -1 && jsonHits.length < 35) {" ((1) ? "`n" : "")
-    ps .= "      rscRe.lastIndex = 0;" ((1) ? "`n" : "")
-    ps .= "      var rm;" ((1) ? "`n" : "")
-    ps .= "      while ((rm = rscRe.exec(st)) !== null) {" ((1) ? "`n" : "")
-    ps .= "        var rsn = st.slice(Math.max(0, rm.index - 240), Math.min(st.length, rm.index + 260));" ((1) ? "`n" : "")
-    ps .= "        if (/\\`"status\\`":\\`"(?:expired|inactive)|\\`"type\\`":\\`"(?:deal|promo|offer)/i.test(rsn)) continue;" ((1) ? "`n" : "")
-    ps .= "        jsonHits.push(`"KOD_JSON: `" + rm[1] + `" | `" + rsn.replace(/\s+/g, `" `").slice(0, 140));" ((1) ? "`n" : "")
-    ps .= "        if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if (st.indexOf('`"caption`"') !== -1 && jsonHits.length < 35) {" ((1) ? "`n" : "")
-    ps .= "      capRe.lastIndex = 0;" ((1) ? "`n" : "")
-    ps .= "      var cm;" ((1) ? "`n" : "")
-    ps .= "      while ((cm = capRe.exec(st)) !== null) {" ((1) ? "`n" : "")
-    ps .= "        var cp = cm[1];" ((1) ? "`n" : "")
-    ps .= "        var cc = cp.match(/(?:promo|coupon|discount|voucher)\s+code\s+([A-Z0-9][A-Z0-9_-]{3,24})\b/);" ((1) ? "`n" : "")
-    ps .= "        if (cc) jsonHits.push(`"KOD_JSON: `" + cc[1] + `" | `" + cp.slice(0, 140));" ((1) ? "`n" : "")
-    ps .= "        if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if (jsonHits.length >= 35) break;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var cutRe = /(wygasłe kupony|wygasły [^\n]{0,30}rabat|archiwalne kupony|przedawnione kupony|nieaktywne kody|które już wygasły|możesz też polubić|expired coupons|expired codes|expired offers|previously featured|recently expired|more stores to save|similar stores|related stores|podobne sklepy|inne sklepy)/i;" ((1) ? "`n" : "")
-    ps .= "  var m = cutRe.exec(bodyTxt);" ((1) ? "`n" : "")
-    ps .= "  if (m && m.index > 350) { bodyTxt = bodyTxt.slice(0, m.index); }" ((1) ? "`n" : "")
-    ps .= "  bodyTxt = bodyTxt.replace(/[ \t]+/g, `" `").replace(/\n{3,}/g, `"\n\n`").trim().slice(0, 8200);" ((1) ? "`n" : "")
-    ps .= "  var out = `"TYTUL: `" + title + `"\n`";" ((1) ? "`n" : "")
-    ps .= "  if (jsonHits.length > 0) out += jsonHits.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
-    ps .= "  if (attrs.length > 0) out += attrs.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
-    ps .= "  if (boxHits.length > 0) out += boxHits.join(`"\n`") + `"\n`";" ((1) ? "`n" : "")
-    ps .= "  out += bodyTxt;" ((1) ? "`n" : "")
-    ps .= "  return out;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "try {" ((1) ? "`n" : "")
-    ps .= "    foreach ($u in @($Jobs.urls)) {" ((1) ? "`n" : "")
-    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "        Send-CDP 'Page.navigate' @{ url = $u.url } 8000 | Out-Null" ((1) ? "`n" : "")
-    ps .= "        $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
-    ps .= "        Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
-    ps .= "        while ($sw.ElapsedMilliseconds -lt 8500) {" ((1) ? "`n" : "")
-    ps .= "            if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "            $rs = [string](Eval-JS 'document.readyState')" ((1) ? "`n" : "")
-    ps .= "            $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
-    ps .= "            $tt = [string](Eval-JS 'document.title||`"`"')" ((1) ? "`n" : "")
-    ps .= "            $isChl = ($tt -match '(?i)(just a moment|attention required|checking your browser|weryfikujemy czy nie jesteś)')" ((1) ? "`n" : "")
-    ps .= "            if ($rs -eq 'complete' -and $bl -gt 220 -and -not $isChl) { Start-Sleep -Milliseconds 450; break }" ((1) ? "`n" : "")
-    ps .= "            Start-Sleep -Milliseconds 350" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        $finalUrl = [string](Eval-JS 'location.href||`"`"')" ((1) ? "`n" : "")
-    ps .= "        if (-not $finalUrl) { $finalUrl = [string]$u.url }" ((1) ? "`n" : "")
-    ps .= "        $txt = [string](Eval-JS $JsExtractPage)" ((1) ? "`n" : "")
-    ps .= "        if ($txt -and $txt.Length -ge 160) {" ((1) ? "`n" : "")
-    ps .= "            $results.Add(@{ name = [string]$u.name; url = $finalUrl; tier = [string]$u.tier; text = $txt })" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "} finally {" ((1) ? "`n" : "")
-    ps .= "    try { $Ws.Dispose() } catch {}" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{ pages = @($results.ToArray()) } | ConvertTo-Json -Depth 5 -Compress)" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((0) ? "`n" : "")
+    ps .= "$ErrorActionPreference = 'SilentlyContinue'`n"
+    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12`n"
+    ps .= "$WorkDir = '__WORKDIR__'`n"
+    ps .= "$Jobs = Get-Content -LiteralPath (Join-Path $WorkDir 'harvest_jobs.json') -Raw -Encoding UTF8 | ConvertFrom-Json`n"
+    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'`n"
+    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'`n"
+    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null`n"
+    ps .= "`n"
+    ps .= "function Write-Atomic([string]$Path, [string]$Text) {`n"
+    ps .= "    $t = $Path + '.tmp'`n"
+    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))`n"
+    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)`n"
+    ps .= "$Listener.Start()`n"
+    ps .= "$Port = $Listener.LocalEndpoint.Port`n"
+    ps .= "$Listener.Stop()`n"
+    ps .= "`n"
+    ps .= "$q = [char]34`n"
+    ps .= "$argParts = @(`n"
+    ps .= "    '--remote-debugging-port=' + $Port,`n"
+    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q,`n"
+    ps .= "    '--window-size=1280,800',`n"
+    ps .= "    '--lang=pl-PL',`n"
+    ps .= "    '--no-first-run',`n"
+    ps .= "    '--no-default-browser-check',`n"
+    ps .= "    '--disable-popup-blocking',`n"
+    ps .= "    '--disable-blink-features=AutomationControlled',`n"
+    ps .= "    '--headless=new',`n"
+    ps .= "    'about:blank'`n"
+    ps .= ")`n"
+    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList ($argParts -join ' ') -PassThru`n"
+    ps .= "`n"
+    ps .= "$WsUrl = ''`n"
+    ps .= "for ($w = 0; $w -lt 48; $w++) {`n"
+    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "    Start-Sleep -Milliseconds 220`n"
+    ps .= "    try {`n"
+    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2`n"
+    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1`n"
+    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }`n"
+    ps .= "    } catch {}`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$results = New-Object System.Collections.Generic.List[object]`n"
+    ps .= "if (-not $WsUrl) {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'`n"
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}`n"
+    ps .= "    exit 0`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()`n"
+    ps .= "try {`n"
+    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()`n"
+    ps .= "} catch {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{pages=@()} | ConvertTo-Json -Compress)`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'`n"
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}`n"
+    ps .= "    exit 0`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$script:CmdId = 0`n"
+    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 10000) {`n"
+    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }`n"
+    ps .= "    $script:CmdId++`n"
+    ps .= "    $id = $script:CmdId`n"
+    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 8 -Compress)`n"
+    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)`n"
+    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)`n"
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()`n"
+    ps .= "    try {`n"
+    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()`n"
+    ps .= "        $buf = New-Object byte[] 65536`n"
+    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {`n"
+    ps .= "            $ms = New-Object System.IO.MemoryStream`n"
+    ps .= "            do {`n"
+    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()`n"
+    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }`n"
+    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }`n"
+    ps .= "            } while (-not $r.EndOfMessage)`n"
+    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())`n"
+    ps .= "            $ms.Dispose()`n"
+    ps .= "            try {`n"
+    ps .= "                $obj = $txt | ConvertFrom-Json`n"
+    ps .= "                if ($obj.id -eq $id) { return $obj.result }`n"
+    ps .= "            } catch {}`n"
+    ps .= "        }`n"
+    ps .= "    } catch {} finally { $cts.Dispose() }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Eval-JS([string]$Expr) {`n"
+    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }`n"
+    ps .= "    if ($r -and $r.result) { return $r.result.value }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null`n"
+    ps .= "$uaStr = ''`n"
+    ps .= "try {`n"
+    ps .= "    $bVer = Send-CDP 'Browser.getVersion' @{} 4000`n"
+    ps .= "    if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }`n"
+    ps .= "} catch {}`n"
+    ps .= "if ($uaStr) {`n"
+    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null`n"
+    ps .= "} else {`n"
+    ps .= "    Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$JsExtractPage = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var title = (document.title || `"`").trim();`n"
+    ps .= "  var bodyTxt = (document.body ? document.body.innerText : `"`") || `"`";`n"
+    ps .= "  var low = (title + `" `" + bodyTxt.slice(0, 1500)).toLowerCase();`n"
+    ps .= "  if (/(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jesteś botem|access denied|403 forbidden)/.test(low)) {`n"
+    ps .= "    return `"`";`n"
+    ps .= "  }`n"
+    ps .= "  var attrs = [];`n"
+    ps .= "  var nodes = document.querySelectorAll(`"[data-code],[data-coupon],[data-coupon-code],[data-voucher],[data-voucher-code],[data-clipboard-text],[data-clipboard-code],[data-promo-code],[data-promo],[data-copy-code1],[data-copy-code2],[data-copy-code],[data-offer-code]`");`n"
+    ps .= "  for (var n of nodes) {`n"
+    ps .= "    var v = (n.getAttribute(`"data-code`") || n.getAttribute(`"data-coupon`") || n.getAttribute(`"data-coupon-code`") || n.getAttribute(`"data-voucher`") || n.getAttribute(`"data-voucher-code`") || n.getAttribute(`"data-clipboard-text`") || n.getAttribute(`"data-clipboard-code`") || n.getAttribute(`"data-promo-code`") || n.getAttribute(`"data-promo`") || n.getAttribute(`"data-copy-code1`") || n.getAttribute(`"data-copy-code2`") || n.getAttribute(`"data-copy-code`") || n.getAttribute(`"data-offer-code`") || `"`").trim();`n"
+    ps .= "    if (v && v.length >= 3 && v.length <= 28 && !/^https?:/i.test(v)) {`n"
+    ps .= "      var ctx = (n.getAttribute(`"data-title`") || n.getAttribute(`"title`") || (n.parentElement ? n.parentElement.innerText : `"`") || `"`").replace(/\s+/g, `" `").trim().slice(0, 200);`n"
+    ps .= "      attrs.push(`"KOD_ATRYBUT: `" + v + `" | `" + ctx);`n"
+    ps .= "    }`n"
+    ps .= "    if (attrs.length >= 40) break;`n"
+    ps .= "  }`n"
+    ps .= "  var boxHits = [];`n"
+    ps .= "  var bNodes = document.querySelectorAll(`"code, kbd, .coupon-code, .promo-code, .voucher-code`");`n"
+    ps .= "  for (var bn of bNodes) {`n"
+    ps .= "    var bt = (bn.textContent || `"`").trim();`n"
+    ps .= "    if (bt && bt.length >= 3 && bt.length <= 26 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(bt)) {`n"
+    ps .= "      var pCtx = (bn.parentElement && bn.parentElement.parentElement ? bn.parentElement.parentElement.innerText : (bn.parentElement ? bn.parentElement.innerText : `"`")).replace(/\s+/g, `" `").trim().slice(0, 180);`n"
+    ps .= "      boxHits.push(`"KOD_BOX: `" + bt + `" | `" + pCtx);`n"
+    ps .= "    }`n"
+    ps .= "    if (boxHits.length >= 35) break;`n"
+    ps .= "  }`n"
+    ps .= "  var jsonHits = [];`n"
+    ps .= "  var scripts = document.querySelectorAll(`"script#__NEXT_DATA__,script[type='application/ld+json'],script`");`n"
+    ps .= "  var jRe = /`"(?:couponCode|voucherCode|promoCode|discountCode|coupon_code|promo_code|voucher_code)`"\s*:\s*`"([A-Za-z0-9_*-]{3,28})`"/g;`n"
+    ps .= "  var rscRe = /\\`"code\\`"\s*:\s*\\`"([A-Za-z0-9_-]{3,28})\\`"/g;`n"
+    ps .= "  var capRe = /`"caption`"\s*:\s*`"([^`"]{10,240})`"/g;`n"
+    ps .= "  for (var sc of scripts) {`n"
+    ps .= "    var st = sc.textContent || `"`";`n"
+    ps .= "    if (!st || st.length > 450000) continue;`n"
+    ps .= "    jRe.lastIndex = 0;`n"
+    ps .= "    var jm;`n"
+    ps .= "    while ((jm = jRe.exec(st)) !== null) {`n"
+    ps .= "      var sn = st.slice(Math.max(0, jm.index - 220), Math.min(st.length, jm.index + 260));`n"
+    ps .= "      if (/`"(?:isExpired|expired)`"\s*:\s*true|`"(?:isActive|active)`"\s*:\s*false/i.test(sn)) continue;`n"
+    ps .= "      jsonHits.push(`"KOD_JSON: `" + jm[1] + `" | `" + sn.replace(/\s+/g, `" `").slice(0, 140));`n"
+    ps .= "      if (jsonHits.length >= 35) break;`n"
+    ps .= "    }`n"
+    ps .= "    if (st.indexOf('\\`"code\\`"') !== -1 && jsonHits.length < 35) {`n"
+    ps .= "      rscRe.lastIndex = 0;`n"
+    ps .= "      var rm;`n"
+    ps .= "      while ((rm = rscRe.exec(st)) !== null) {`n"
+    ps .= "        var rsn = st.slice(Math.max(0, rm.index - 240), Math.min(st.length, rm.index + 260));`n"
+    ps .= "        if (/\\`"status\\`":\\`"(?:expired|inactive)|\\`"type\\`":\\`"(?:deal|promo|offer)/i.test(rsn)) continue;`n"
+    ps .= "        jsonHits.push(`"KOD_JSON: `" + rm[1] + `" | `" + rsn.replace(/\s+/g, `" `").slice(0, 140));`n"
+    ps .= "        if (jsonHits.length >= 35) break;`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "    if (st.indexOf('`"caption`"') !== -1 && jsonHits.length < 35) {`n"
+    ps .= "      capRe.lastIndex = 0;`n"
+    ps .= "      var cm;`n"
+    ps .= "      while ((cm = capRe.exec(st)) !== null) {`n"
+    ps .= "        var cp = cm[1];`n"
+    ps .= "        var cc = cp.match(/(?:promo|coupon|discount|voucher)\s+code\s+([A-Z0-9][A-Z0-9_-]{3,24})\b/);`n"
+    ps .= "        if (cc) jsonHits.push(`"KOD_JSON: `" + cc[1] + `" | `" + cp.slice(0, 140));`n"
+    ps .= "        if (jsonHits.length >= 35) break;`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "    if (jsonHits.length >= 35) break;`n"
+    ps .= "  }`n"
+    ps .= "  var cutRe = /(wygasłe kupony|wygasły [^\n]{0,30}rabat|archiwalne kupony|przedawnione kupony|nieaktywne kody|które już wygasły|możesz też polubić|expired coupons|expired codes|expired offers|previously featured|recently expired|more stores to save|similar stores|related stores|podobne sklepy|inne sklepy)/i;`n"
+    ps .= "  var m = cutRe.exec(bodyTxt);`n"
+    ps .= "  if (m && m.index > 350) { bodyTxt = bodyTxt.slice(0, m.index); }`n"
+    ps .= "  bodyTxt = bodyTxt.replace(/[ \t]+/g, `" `").replace(/\n{3,}/g, `"\n\n`").trim().slice(0, 8200);`n"
+    ps .= "  var out = `"TYTUL: `" + title + `"\n`";`n"
+    ps .= "  if (jsonHits.length > 0) out += jsonHits.join(`"\n`") + `"\n`";`n"
+    ps .= "  if (attrs.length > 0) out += attrs.join(`"\n`") + `"\n`";`n"
+    ps .= "  if (boxHits.length > 0) out += boxHits.join(`"\n`") + `"\n`";`n"
+    ps .= "  out += bodyTxt;`n"
+    ps .= "  return out;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "try {`n"
+    ps .= "    foreach ($u in @($Jobs.urls)) {`n"
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "        Send-CDP 'Page.navigate' @{ url = $u.url } 8000 | Out-Null`n"
+    ps .= "        $sw = [System.Diagnostics.Stopwatch]::StartNew()`n"
+    ps .= "        Start-Sleep -Milliseconds 650`n"
+    ps .= "        while ($sw.ElapsedMilliseconds -lt 8500) {`n"
+    ps .= "            if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "            $rs = [string](Eval-JS 'document.readyState')`n"
+    ps .= "            $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')`n"
+    ps .= "            $tt = [string](Eval-JS 'document.title||`"`"')`n"
+    ps .= "            $isChl = ($tt -match '(?i)(just a moment|attention required|checking your browser|weryfikujemy czy nie jesteś)')`n"
+    ps .= "            if ($rs -eq 'complete' -and $bl -gt 220 -and -not $isChl) { Start-Sleep -Milliseconds 450; break }`n"
+    ps .= "            Start-Sleep -Milliseconds 350`n"
+    ps .= "        }`n"
+    ps .= "        $finalUrl = [string](Eval-JS 'location.href||`"`"')`n"
+    ps .= "        if (-not $finalUrl) { $finalUrl = [string]$u.url }`n"
+    ps .= "        $txt = [string](Eval-JS $JsExtractPage)`n"
+    ps .= "        if ($txt -and $txt.Length -ge 160) {`n"
+    ps .= "            $results.Add(@{ name = [string]$u.name; url = $finalUrl; tier = [string]$u.tier; text = $txt })`n"
+    ps .= "        }`n"
+    ps .= "    }`n"
+    ps .= "} finally {`n"
+    ps .= "    try { $Ws.Dispose() } catch {}`n"
+    ps .= "    try {`n"
+    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }`n"
+    ps .= "    } catch {}`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_out.json') (@{ pages = @($results.ToArray()) } | ConvertTo-Json -Depth 5 -Compress)`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'harvest_done.flag') 'ok'`n"
+    ps .= "}`n"
+    ps .= ""
     return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
 }
 
@@ -5937,6 +5938,11 @@ TikSkanowania() {
                                 finalUrl := fu
                             }
                         }
+                        if !CzyBezpiecznyPublicznyUrl(finalUrl) {
+                            aktualnySklep.httpBlocked += 1
+                            i -= 1
+                            continue
+                        }
                         html := WyciagnijTekstUTF8ZResponse(a.req, 1600000)
                         if CzyStronaBlokadyBotow(html) {
                             aktualnySklep.httpBlocked += 1
@@ -6330,1104 +6336,1104 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
 
 ZbudujSkryptWeryfikacjiPS(workDir) {
     ps := ""
-    ps .= "$ErrorActionPreference = 'SilentlyContinue'" ((1) ? "`n" : "")
-    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12" ((1) ? "`n" : "")
-    ps .= "$WorkDir = '__WORKDIR__'" ((1) ? "`n" : "")
-    ps .= "$JobsPath = Join-Path $WorkDir 'jobs.json'" ((1) ? "`n" : "")
-    ps .= "try { $Jobs = Get-Content -LiteralPath $JobsPath -Raw -Encoding UTF8 | ConvertFrom-Json } finally { try { Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue } catch {} }" ((1) ? "`n" : "")
-    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'" ((1) ? "`n" : "")
-    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'" ((1) ? "`n" : "")
-    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Write-Atomic([string]$Path, [string]$Text) {" ((1) ? "`n" : "")
-    ps .= "    $t = $Path + '.tmp'" ((1) ? "`n" : "")
-    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))" ((1) ? "`n" : "")
-    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Set-Step([string]$Code, [int]$Idx, [int]$Total, [string]$Msg) {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'state.json') (@{code=$Code;idx=$Idx;total=$Total;step=$Msg} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Save-Res([int]$Idx, [string]$Code, [string]$Status, [string]$Msg, [string]$Sav, [string[]]$Steps) {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir ('res_' + $Idx + '.json')) (@{code=$Code;status=$Status;message=$Msg;savings=$Sav;steps=@($Steps)} | ConvertTo-Json -Compress)" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Invoke-AiJson([string]$SysPrompt, [string]$UserPrompt) {" ((1) ? "`n" : "")
-    ps .= "    if (-not $Jobs.ai -or -not $Jobs.ai.enabled) { return $null }" ((1) ? "`n" : "")
-    ps .= "    $prov = ([string]$Jobs.ai.provider).ToLower()" ((1) ? "`n" : "")
-    ps .= "    $key = [string]$Jobs.ai.api_key" ((1) ? "`n" : "")
-    ps .= "    $model = [string]$Jobs.ai.model" ((1) ? "`n" : "")
-    ps .= "    $baseUrl = [string]$Jobs.ai.base_url" ((1) ? "`n" : "")
-    ps .= "    if ($baseUrl -and $baseUrl -notmatch '^https://' -and -not ($prov -eq 'ollama' -and $baseUrl -match '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)')) { return $null }" ((1) ? "`n" : "")
-    ps .= "    if ($prov -ne 'ollama' -and -not $key) { return $null }" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $rawText = ''" ((1) ? "`n" : "")
-    ps .= "        if ($prov -eq 'gemini') {" ((1) ? "`n" : "")
-    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'https://generativelanguage.googleapis.com/v1beta' }" ((1) ? "`n" : "")
-    ps .= "            $url = $ep + '/models/' + [Uri]::EscapeDataString($model) + ':generateContent?key=' + [Uri]::EscapeDataString($key)" ((1) ? "`n" : "")
-    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
-    ps .= "                systemInstruction = @{ parts = @(@{ text = $SysPrompt }) }" ((1) ? "`n" : "")
-    ps .= "                contents = @(@{ role = 'user'; parts = @(@{ text = $UserPrompt }) })" ((1) ? "`n" : "")
-    ps .= "                generationConfig = @{ temperature = 0.05; maxOutputTokens = 1024; responseMimeType = 'application/json' }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 10 -Compress))" ((1) ? "`n" : "")
-    ps .= "            $resp = $null" ((1) ? "`n" : "")
-    ps .= "            try {" ((1) ? "`n" : "")
-    ps .= "                $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
-    ps .= "            } catch {" ((1) ? "`n" : "")
-    ps .= "                $sc = 0" ((1) ? "`n" : "")
-    ps .= "                try { $sc = [int]$_.Exception.Response.StatusCode } catch {}" ((1) ? "`n" : "")
-    ps .= "                if ($sc -eq 404) {" ((1) ? "`n" : "")
-    ps .= "                    try {" ((1) ? "`n" : "")
-    ps .= "                        $mList = Invoke-RestMethod -Uri ($ep + '/models?pageSize=100&key=' + [Uri]::EscapeDataString($key)) -TimeoutSec 10" ((1) ? "`n" : "")
-    ps .= "                        $cands = @()" ((1) ? "`n" : "")
-    ps .= "                        foreach ($mo in @($mList.models)) {" ((1) ? "`n" : "")
-    ps .= "                            $id = ([string]$mo.name) -replace '^models/', ''" ((1) ? "`n" : "")
-    ps .= "                            $mth = @($mo.supportedGenerationMethods)" ((1) ? "`n" : "")
-    ps .= "                            if ($id -and ($id -ne $model) -and ($mth -contains 'generateContent') -and ($id -match '^gemini') -and ($id -notmatch '(?i)(^gemini-(1\.|2\.0|2\.5)|preview|exp|beta|thinking|embedding|imagen|veo|tts|image|audio|aqa|robotics|computer-use|learnlm|deep-research|nano-banana|lyria|vision)')) {" ((1) ? "`n" : "")
-    ps .= "                                $cands += $id" ((1) ? "`n" : "")
-    ps .= "                            }" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                        $scored = foreach ($cid in $cands) {" ((1) ? "`n" : "")
-    ps .= "                            $cSc = 0" ((1) ? "`n" : "")
-    ps .= "                            if ($cid -match 'gemini-(\d+)(?:\.(\d+))?') { $cSc += ([int]$Matches[1]) * 100 + $(if ($Matches[2]) { [int]$Matches[2] * 10 } else { 0 }) }" ((1) ? "`n" : "")
-    ps .= "                            if ($cid -eq 'gemini-3.5-flash-lite') { $cSc += 65 } elseif ($cid -eq 'gemini-3.6-flash') { $cSc += 55 }" ((1) ? "`n" : "")
-    ps .= "                            if ($cid -match '(?i)flash-lite') { $cSc += 40 } elseif ($cid -match '(?i)flash') { $cSc += 30 }" ((1) ? "`n" : "")
-    ps .= "                            [PSCustomObject]@{ id = $cid; sc = $cSc }" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                        $pickObj = $scored | Sort-Object sc -Descending | Select-Object -First 1" ((1) ? "`n" : "")
-    ps .= "                        $pick = if ($pickObj) { [string]$pickObj.id } else { '' }" ((1) ? "`n" : "")
-    ps .= "                        if ($pick) {" ((1) ? "`n" : "")
-    ps .= "                            $Jobs.ai.model = $pick" ((1) ? "`n" : "")
-    ps .= "                            $url2 = $ep + '/models/' + [Uri]::EscapeDataString($pick) + ':generateContent?key=' + [Uri]::EscapeDataString($key)" ((1) ? "`n" : "")
-    ps .= "                            $resp = Invoke-RestMethod -Uri $url2 -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                    } catch {}" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if ($resp -and $resp.candidates -and $resp.candidates.Count -gt 0 -and $resp.candidates[0].content -and $resp.candidates[0].content.parts) {" ((1) ? "`n" : "")
-    ps .= "                foreach ($pt in $resp.candidates[0].content.parts) {" ((1) ? "`n" : "")
-    ps .= "                    if ($pt.text -and -not $pt.thought) { $rawText += [string]$pt.text }" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        } elseif ($prov -eq 'ollama') {" ((1) ? "`n" : "")
-    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'http://127.0.0.1:11434' }" ((1) ? "`n" : "")
-    ps .= "            $ep = $ep -replace '(?i)/api/(?:chat|tags)$', ''" ((1) ? "`n" : "")
-    ps .= "            $url = $ep + '/api/chat'" ((1) ? "`n" : "")
-    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
-    ps .= "                model = $model" ((1) ? "`n" : "")
-    ps .= "                stream = $false" ((1) ? "`n" : "")
-    ps .= "                format = 'json'" ((1) ? "`n" : "")
-    ps .= "                options = @{ temperature = 0.05; num_predict = 1024 }" ((1) ? "`n" : "")
-    ps .= "                messages = @(" ((1) ? "`n" : "")
-    ps .= "                    @{ role = 'system'; content = $SysPrompt }," ((1) ? "`n" : "")
-    ps .= "                    @{ role = 'user'; content = $UserPrompt }" ((1) ? "`n" : "")
-    ps .= "                )" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))" ((1) ? "`n" : "")
-    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 30" ((1) ? "`n" : "")
-    ps .= "            if ($resp -and $resp.message) { $rawText = [string]$resp.message.content }" ((1) ? "`n" : "")
-    ps .= "        } else {" ((1) ? "`n" : "")
-    ps .= "            $url = $baseUrl" ((1) ? "`n" : "")
-    ps .= "            if (-not $url) {" ((1) ? "`n" : "")
-    ps .= "                if ($prov -eq 'groq') { $url = 'https://api.groq.com/openai/v1/chat/completions' }" ((1) ? "`n" : "")
-    ps .= "                elseif ($prov -eq 'openrouter') { $url = 'https://openrouter.ai/api/v1/chat/completions' }" ((1) ? "`n" : "")
-    ps .= "                else { $url = 'https://api.openai.com/v1/chat/completions' }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            $hdrs = @{ 'Authorization' = ('Bearer ' + $key); 'Cache-Control' = 'no-store' }" ((1) ? "`n" : "")
-    ps .= "            if ($prov -eq 'openrouter') { $hdrs['HTTP-Referer'] = 'https://promocodesfinder.local'; $hdrs['X-Title'] = 'Promo Codes Finder' }" ((1) ? "`n" : "")
-    ps .= "            $bodyObj = @{" ((1) ? "`n" : "")
-    ps .= "                model = $model" ((1) ? "`n" : "")
-    ps .= "                temperature = 0.05" ((1) ? "`n" : "")
-    ps .= "                max_tokens = 1024" ((1) ? "`n" : "")
-    ps .= "                messages = @(" ((1) ? "`n" : "")
-    ps .= "                    @{ role = 'system'; content = $SysPrompt }," ((1) ? "`n" : "")
-    ps .= "                    @{ role = 'user'; content = $UserPrompt }" ((1) ? "`n" : "")
-    ps .= "                )" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if ($prov -eq 'openai' -or $prov -eq 'groq') { $bodyObj['response_format'] = @{ type = 'json_object' } }" ((1) ? "`n" : "")
-    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))" ((1) ? "`n" : "")
-    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers $hdrs -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25" ((1) ? "`n" : "")
-    ps .= "            if ($resp -and $resp.choices -and $resp.choices.Count -gt 0) { $rawText = [string]$resp.choices[0].message.content }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if (-not $rawText) { return $null }" ((1) ? "`n" : "")
-    ps .= "        $clean = ($rawText -replace '(?is)<think>.*?</think>', '').Trim()" ((1) ? "`n" : "")
-    ps .= "        if ($clean -match '(?s)``````(?:json)?\s*(.*?)\s*``````') { $clean = $Matches[1].Trim() }" ((1) ? "`n" : "")
-    ps .= "        $sIdx = $clean.IndexOf('{')" ((1) ? "`n" : "")
-    ps .= "        $eIdx = $clean.LastIndexOf('}')" ((1) ? "`n" : "")
-    ps .= "        if ($sIdx -ge 0 -and $eIdx -gt $sIdx) { $clean = $clean.Substring($sIdx, $eIdx - $sIdx + 1) }" ((1) ? "`n" : "")
-    ps .= "        return ($clean | ConvertFrom-Json)" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)" ((1) ? "`n" : "")
-    ps .= "$Listener.Start()" ((1) ? "`n" : "")
-    ps .= "$Port = $Listener.LocalEndpoint.Port" ((1) ? "`n" : "")
-    ps .= "$Listener.Stop()" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$q = [char]34" ((1) ? "`n" : "")
-    ps .= "$argParts = @(" ((1) ? "`n" : "")
-    ps .= "    '--remote-debugging-port=' + $Port," ((1) ? "`n" : "")
-    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q," ((1) ? "`n" : "")
-    ps .= "    '--window-size=1280,720'," ((1) ? "`n" : "")
-    ps .= "    '--lang=pl-PL'," ((1) ? "`n" : "")
-    ps .= "    '--no-first-run'," ((1) ? "`n" : "")
-    ps .= "    '--no-default-browser-check'," ((1) ? "`n" : "")
-    ps .= "    '--disable-popup-blocking'," ((1) ? "`n" : "")
-    ps .= "    '--disable-blink-features=AutomationControlled'" ((1) ? "`n" : "")
-    ps .= ")" ((1) ? "`n" : "")
-    ps .= "if (-not $Jobs.visible) { $argParts += '--headless=new' }" ((1) ? "`n" : "")
-    ps .= "$argParts += 'about:blank'" ((1) ? "`n" : "")
-    ps .= "$argStr = $argParts -join ' '" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList $argStr -PassThru" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$WsUrl = ''" ((1) ? "`n" : "")
-    ps .= "for ($w = 0; $w -lt 60; $w++) {" ((1) ? "`n" : "")
-    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "    Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2" ((1) ? "`n" : "")
-    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1" ((1) ? "`n" : "")
-    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "if (-not $WsUrl) {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'err:Nie udalo sie polaczyc z przegladarka (CDP)'" ((1) ? "`n" : "")
-    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
-    ps .= "    exit 1" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()" ((1) ? "`n" : "")
-    ps .= "try {" ((1) ? "`n" : "")
-    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "} catch {" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') ('err:Blad polaczenia WebSocket CDP: ' + $_.Exception.Message)" ((1) ? "`n" : "")
-    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}" ((1) ? "`n" : "")
-    ps .= "    exit 1" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "$script:CmdId = 0" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 15000) {" ((1) ? "`n" : "")
-    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }" ((1) ? "`n" : "")
-    ps .= "    $script:CmdId++" ((1) ? "`n" : "")
-    ps .= "    $id = $script:CmdId" ((1) ? "`n" : "")
-    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 10 -Compress)" ((1) ? "`n" : "")
-    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)" ((1) ? "`n" : "")
-    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)" ((1) ? "`n" : "")
-    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "        $buf = New-Object byte[] 65536" ((1) ? "`n" : "")
-    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {" ((1) ? "`n" : "")
-    ps .= "            $ms = New-Object System.IO.MemoryStream" ((1) ? "`n" : "")
-    ps .= "            do {" ((1) ? "`n" : "")
-    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()" ((1) ? "`n" : "")
-    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }" ((1) ? "`n" : "")
-    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }" ((1) ? "`n" : "")
-    ps .= "            } while (-not $r.EndOfMessage)" ((1) ? "`n" : "")
-    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())" ((1) ? "`n" : "")
-    ps .= "            $ms.Dispose()" ((1) ? "`n" : "")
-    ps .= "            try {" ((1) ? "`n" : "")
-    ps .= "                $obj = $txt | ConvertFrom-Json" ((1) ? "`n" : "")
-    ps .= "                if ($obj.id -eq $id) { return $obj.result }" ((1) ? "`n" : "")
-    ps .= "            } catch {}" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    } catch {} finally { $cts.Dispose() }" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Eval-JS([string]$Expr) {" ((1) ? "`n" : "")
-    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }" ((1) ? "`n" : "")
-    ps .= "    if ($r -and $r.result) { return $r.result.value }" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Wait-PageReady([int]$MaxMs = 7500) {" ((1) ? "`n" : "")
-    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()" ((1) ? "`n" : "")
-    ps .= "    Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
-    ps .= "    while ($sw.ElapsedMilliseconds -lt $MaxMs) {" ((1) ? "`n" : "")
-    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "        $rs = [string](Eval-JS 'document.readyState')" ((1) ? "`n" : "")
-    ps .= "        $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
-    ps .= "        if ($rs -eq 'complete' -and $bl -gt 80) {" ((1) ? "`n" : "")
-    ps .= "            Start-Sleep -Milliseconds 450" ((1) ? "`n" : "")
-    ps .= "            return" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        Start-Sleep -Milliseconds 300" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Snap-Screen() {" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $r = Send-CDP 'Page.captureScreenshot' @{ format='jpeg'; quality=58 } 8000" ((1) ? "`n" : "")
-    ps .= "        if ($r -and $r.data) {" ((1) ? "`n" : "")
-    ps .= "            $tmp = Join-Path $WorkDir 'preview.jpg.tmp'" ((1) ? "`n" : "")
-    ps .= "            $dst = Join-Path $WorkDir 'preview.jpg'" ((1) ? "`n" : "")
-    ps .= "            [System.IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String($r.data))" ((1) ? "`n" : "")
-    ps .= "            Move-Item -LiteralPath $tmp -Destination $dst -Force" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Convert-PriceNum([string]$Raw) {" ((1) ? "`n" : "")
-    ps .= "    $s = $Raw -replace '[\s\u00a0\u202f\u2009]', ''" ((1) ? "`n" : "")
-    ps .= "    if ($s.Contains(',') -and $s.Contains('.')) {" ((1) ? "`n" : "")
-    ps .= "        if ($s.LastIndexOf(',') -gt $s.LastIndexOf('.')) { $s = $s.Replace('.', '').Replace(',', '.') } else { $s = $s.Replace(',', '') }" ((1) ? "`n" : "")
-    ps .= "    } elseif ($s.Contains(',')) {" ((1) ? "`n" : "")
-    ps .= "        $parts = $s.Split(',')" ((1) ? "`n" : "")
-    ps .= "        if ($parts[$parts.Length - 1].Length -le 2) { $s = ($parts[0..($parts.Length - 2)] -join '') + '.' + $parts[$parts.Length - 1] } else { $s = ($parts -join '') }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    return [double]::Parse($s, [System.Globalization.CultureInfo]::InvariantCulture)" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Norm-Cur([string]$RawCur) {" ((1) ? "`n" : "")
-    ps .= "    $u = $RawCur.Trim().ToUpper().Replace('ZŁ','PLN')" ((1) ? "`n" : "")
-    ps .= "    if ($u -eq '€') { return 'EUR' }" ((1) ? "`n" : "")
-    ps .= "    if ($u -eq '$') { return 'USD' }" ((1) ? "`n" : "")
-    ps .= "    if ($u -eq '£') { return 'GBP' }" ((1) ? "`n" : "")
-    ps .= "    return $u" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "function Parse-Total([string]$Txt) {" ((1) ? "`n" : "")
-    ps .= "    if (-not $Txt) { return $null }" ((1) ? "`n" : "")
-    ps .= "    $cleanLines = @()" ((1) ? "`n" : "")
-    ps .= "    foreach ($ln in ($Txt -split '\r?\n')) {" ((1) ? "`n" : "")
-    ps .= "        if ($ln -match '(?i)(raty|rata\s|miesięczn|rrso|/\s*mies|cashback|punkt)' -and $ln -notmatch '(?i)(do\s+zapłaty|łącznie|razem|suma|total|podsumowanie)') { continue }" ((1) ? "`n" : "")
-    ps .= "        $cleanLines += $ln" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    $cleanTxt = $cleanLines -join [Environment]::NewLine" ((1) ? "`n" : "")
-    ps .= "    $numPat = '(\d{1,3}(?:[\s\u00a0\u202f.,]\d{3})*(?:[.,]\d{2})?|\d{1,6}(?:[.,]\d{2})?)'" ((1) ? "`n" : "")
-    ps .= "    $curPat = '(zł|pln|eur|€|\$|usd|gbp|£)'" ((1) ? "`n" : "")
-    ps .= "    $bridge = '(?:\s*(?:\([^)]{1,35}\)|brutto|w\s+tym\s+vat|z\s+vat|z\s+dostaw[ąa]|incl\.?\s*vat))*\s*[:\-]?\s*'" ((1) ? "`n" : "")
-    ps .= "    $tiers = @(" ((1) ? "`n" : "")
-    ps .= "        '(?:do\s+zapłaty|kwota\s+do\s+zapłaty|razem\s+do\s+zapłaty|łącznie\s+do\s+zapłaty|wartość\s+całkowita|cena\s+całkowita|kwota\s+całkowita|ceny?\s+zawieraj[ąa]\s+podatek\s+vat|order\s+total|grand\s+total|estimated\s+total|total\s+to\s+pay)'," ((1) ? "`n" : "")
-    ps .= "        '(?:łącznie|razem|suma\s+zamówienia|wartość\s+koszyka|wartość\s+zamówienia|podsumowanie|suma|total|subtotal)'," ((1) ? "`n" : "")
-    ps .= "        '(?:wartość\s+produktów|cena\s+produktów|produkty\s+razem)'" ((1) ? "`n" : "")
-    ps .= "    )" ((1) ? "`n" : "")
-    ps .= "    foreach ($lbl in $tiers) {" ((1) ? "`n" : "")
-    ps .= "        $hits = @()" ((1) ? "`n" : "")
-    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $numPat + '\s*' + $curPat + '(?![A-Za-z])')) {" ((1) ? "`n" : "")
-    ps .= "            try {" ((1) ? "`n" : "")
-    ps .= "                $v = Convert-PriceNum $m.Groups[1].Value" ((1) ? "`n" : "")
-    ps .= "                $c = $m.Groups[2].Value.ToUpper().Replace('ZŁ','zł')" ((1) ? "`n" : "")
-    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }" ((1) ? "`n" : "")
-    ps .= "            } catch {}" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $curPat + '\s*' + $numPat)) {" ((1) ? "`n" : "")
-    ps .= "            try {" ((1) ? "`n" : "")
-    ps .= "                $v = Convert-PriceNum $m.Groups[2].Value" ((1) ? "`n" : "")
-    ps .= "                $c = $m.Groups[1].Value.ToUpper().Replace('ZŁ','zł')" ((1) ? "`n" : "")
-    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }" ((1) ? "`n" : "")
-    ps .= "            } catch {}" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if ($hits.Count -gt 0) {" ((1) ? "`n" : "")
-    ps .= "            $best = $hits | Sort-Object idx | Select-Object -Last 1" ((1) ? "`n" : "")
-    ps .= "            return @{ val=$best.val; cur=$best.cur; curIso=$best.curIso }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    return $null" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "if (-not $Jobs.visible) {" ((1) ? "`n" : "")
-    ps .= "    $uaStr = ''" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        $bVer = Send-CDP 'Browser.getVersion' @{} 4000" ((1) ? "`n" : "")
-    ps .= "        if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "    if ($uaStr) {" ((1) ? "`n" : "")
-    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "    } else {" ((1) ? "`n" : "")
-    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsHelpers = @'" ((1) ? "`n" : "")
-    ps .= "function pcfAllRoots(){" ((1) ? "`n" : "")
-    ps .= "  var roots=[document], seen=new Set([document]);" ((1) ? "`n" : "")
-    ps .= "  function walk(r){" ((1) ? "`n" : "")
-    ps .= "    var els=[]; try{ els=r.querySelectorAll(`"*`"); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "    for(var el of els){" ((1) ? "`n" : "")
-    ps .= "      if(el.shadowRoot && !seen.has(el.shadowRoot)){ seen.add(el.shadowRoot); roots.push(el.shadowRoot); walk(el.shadowRoot); }" ((1) ? "`n" : "")
-    ps .= "      if(el.tagName===`"IFRAME`"){" ((1) ? "`n" : "")
-    ps .= "        try{" ((1) ? "`n" : "")
-    ps .= "          var idoc=el.contentDocument;" ((1) ? "`n" : "")
-    ps .= "          if(idoc && !seen.has(idoc)){ seen.add(idoc); roots.push(idoc); walk(idoc); }" ((1) ? "`n" : "")
-    ps .= "        }catch(e){}" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  walk(document);" ((1) ? "`n" : "")
-    ps .= "  return roots;" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "function pcfQAll(sel){" ((1) ? "`n" : "")
-    ps .= "  var out=[];" ((1) ? "`n" : "")
-    ps .= "  for(var r of pcfAllRoots()){" ((1) ? "`n" : "")
-    ps .= "    try{ for(var el of r.querySelectorAll(sel)) out.push(el); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return out;" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsCookies = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var words=[`"akceptuję wszystkie`",`"akceptuję wszystko`",`"akceptuj wszystkie`",`"akceptuj wszystko`",`"zaakceptuj wszystkie`",`"zaakceptuj wszystko`",`"zaakceptuj zgody`",`"akceptuj zgody`",`"akceptuję zgody`",`"zaakceptuj i zamknij`",`"akceptuj i zamknij`",`"akceptuję pliki`",`"akceptuj i przejdź`",`"akceptuję i przechodzę`",`"wyrażam zgodę`",`"zgadzam si`",`"accept all`",`"allow all`",`"i agree`",`"w porządku`",`"ok, rozumiem`",`"przejdź do serwisu`"];" ((1) ? "`n" : "")
-    ps .= "  var exact=[`"zgoda`",`"akceptuję`",`"akceptuj`",`"zaakceptuj`",`"allow`",`"accept`",`"ok`"];" ((1) ? "`n" : "")
-    ps .= "  var direct=pcfQAll(`"#onetrust-accept-btn-handler,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,[data-testid*=uc-accept-all i],[data-testid*=cookie-accept i],[data-testid*=accept-all i],[data-testid*=consent-accept i],[id*=accept-cookies i],[data-qa*=cookie-accept i],[data-testid*=rodo-accept i]`");" ((1) ? "`n" : "")
-    ps .= "  for(var o of direct){ var r=o.getBoundingClientRect(); if(r.width>15&&r.height>12){ try{o.click(); return true;}catch(e){} } }" ((1) ? "`n" : "")
-    ps .= "  var dlgBtns=pcfQAll(`"[role=dialog] button,[aria-modal=true] button,[class*=cookie i] button,[id*=cookie i] button,[class*=consent i] button,[id*=consent i] button,[class*=rodo i] button,[id*=rodo i] button,[class*=gdpr i] button,[class*=privacy i] button`");" ((1) ? "`n" : "")
-    ps .= "  for(var db of dlgBtns){" ((1) ? "`n" : "")
-    ps .= "    var dr=db.getBoundingClientRect(); if(dr.width<20||dr.height<15) continue;" ((1) ? "`n" : "")
-    ps .= "    var dt=(db.innerText||db.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(!dt||dt.length>60) continue;" ((1) ? "`n" : "")
-    ps .= "    if(exact.includes(dt)||words.some(w=>dt.includes(w))){ try{db.click(); return true;}catch(e){} }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "    var r=b.getBoundingClientRect(); if(r.width<20||r.height<15) continue;" ((1) ? "`n" : "")
-    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(!t||t.length>60) continue;" ((1) ? "`n" : "")
-    ps .= "    if(words.some(w=>t.includes(w))||(t===`"zgoda`"&&r.width>60&&r.height>28)){ try{b.click(); return true;}catch(e){} }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsCaptcha = @'" ((1) ? "`n" : "")
-    ps .= "(function(){" ((1) ? "`n" : "")
-    ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2200):`"`")).toLowerCase();" ((1) ? "`n" : "")
-    ps .= "  return /(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jeste|nie jeste.*robotem|potwierdź,? że jesteś człowiekiem|sprawdzamy przeglądarkę|hcaptcha|recaptcha|access denied|datadome|perimeterx|cloudflare)/.test(t);" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsFindProd = @'" ((1) ? "`n" : "")
-    ps .= "(function(){" ((1) ? "`n" : "")
-    ps .= "  var bad=/(login|register|konto|cart|koszyk|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$)/i;" ((1) ? "`n" : "")
-    ps .= "  var good=/(\/p\/|\/produkt|\/product|\/item|\/oferta|\/t\/|\.html|\d{4,})/i;" ((1) ? "`n" : "")
-    ps .= "  var as=Array.from(document.querySelectorAll(`"a[href]`"));" ((1) ? "`n" : "")
-    ps .= "  for(var a of as){" ((1) ? "`n" : "")
-    ps .= "    var r=a.getBoundingClientRect(); if(r.width<60||r.height<40) continue;" ((1) ? "`n" : "")
-    ps .= "    var h=a.getAttribute(`"href`")||`"`"; if(!h||h.startsWith(`"#`")||h.startsWith(`"javascript:`")||bad.test(h)) continue;" ((1) ? "`n" : "")
-    ps .= "    if(a.querySelector(`"img`")&&(good.test(h)||r.height>=130)) return a.href;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var a of as){" ((1) ? "`n" : "")
-    ps .= "    var h=a.getAttribute(`"href`")||`"`";" ((1) ? "`n" : "")
-    ps .= "    if(h&&good.test(h)&&!bad.test(h)) return a.href;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return `"`";" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsAddCart = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  for(var s of pcfQAll(`"select[name*=size i],select[name*=rozmiar i],select[id*=size i],select[name*=variant i]`")){" ((1) ? "`n" : "")
-    ps .= "    if(s.options&&s.options.length>1){" ((1) ? "`n" : "")
-    ps .= "      for(var oi=1;oi<s.options.length;oi++){" ((1) ? "`n" : "")
-    ps .= "        if(!s.options[oi].disabled){ s.selectedIndex=oi; s.dispatchEvent(new Event(`"change`",{bubbles:true})); break; }" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      break;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var szCands=pcfQAll(`"[class*=size i] button:not([disabled]),[class*=rozmiar i] button:not([disabled]),[data-testid*=size i] button:not([disabled]),label[for*=size i],input[name*=size i]:not([disabled])`");" ((1) ? "`n" : "")
-    ps .= "  for(var sz of szCands){" ((1) ? "`n" : "")
-    ps .= "    var st=((sz.innerText||sz.getAttribute(`"aria-label`")||`"`").toLowerCase());" ((1) ? "`n" : "")
-    ps .= "    if(/(guide|tabela|chart|jak dobra|poradnik|info)/.test(st)) continue;" ((1) ? "`n" : "")
-    ps .= "    var sr=sz.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "    if(sr.width>14&&sr.height>14&&sz.getAttribute(`"aria-disabled`")!==`"true`"){ try{sz.click(); break;}catch(e){} }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  var skipCartNav=/(przejdź|zobacz|idź|twój|pokaż|otwórz|go to|view|open|show|usuń|wyczyść)/i;" ((1) ? "`n" : "")
-    ps .= "  var words=[`"dodaj do koszyka`",`"włóż do koszyka`",`"wrzuć do koszyka`",`"dodaj do torby`",`"add to cart`",`"add to bag`",`"add to basket`",`"add to trolley`"];" ((1) ? "`n" : "")
-    ps .= "  for(var b of pcfQAll(`"button,input[type=submit],[role=button],[data-testid*=add-to-cart i],[data-testid*=add-to-bag i],[data-qa*=add-to-cart i]`")){" ((1) ? "`n" : "")
-    ps .= "    if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
-    ps .= "    var r=b.getBoundingClientRect(); if(r.width<30||r.height<18) continue;" ((1) ? "`n" : "")
-    ps .= "    var t=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim());" ((1) ? "`n" : "")
-    ps .= "    if(!t||skipCartNav.test(t)) continue;" ((1) ? "`n" : "")
-    ps .= "    if(words.some(w=>t.includes(w))||t===`"do koszyka`"){ b.scrollIntoView({block:`"center`",behavior:`"instant`"}); b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsGoCart = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var exactWords=[`"przejdź do koszyka`",`"zobacz koszyk`",`"pokaż koszyk`",`"otwórz koszyk`",`"idź do koszyka`",`"do koszyka`",`"koszyk`",`"view cart`",`"view bag`",`"show cart`",`"show bag`",`"go to cart`",`"go to bag`",`"checkout`"];" ((1) ? "`n" : "")
-    ps .= "  for(var e of pcfQAll(`"a[href],button,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "    var r=e.getBoundingClientRect(); if(r.width<16||r.height<16) continue;" ((1) ? "`n" : "")
-    ps .= "    var h=(e.getAttribute(`"href`")||`"`").toLowerCase();" ((1) ? "`n" : "")
-    ps .= "    var hp=h.split(`"?`")[0].split(`"#`")[0].replace(/\/+$/,`"`");" ((1) ? "`n" : "")
-    ps .= "    var t=(e.innerText||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
-    ps .= "    if(t.includes(`"dodaj do koszyka`")||t.includes(`"wrzuć do koszyka`")||t.includes(`"włóż do koszyka`")||t.includes(`"add to cart`")) continue;" ((1) ? "`n" : "")
-    ps .= "    var tn=t.replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(tn.includes(`"przejdź do koszyka`")||tn.includes(`"zobacz koszyk`")||tn.includes(`"pokaż koszyk`")||tn.includes(`"otwórz koszyk`")||tn.includes(`"idź do koszyka`")||tn.includes(`"view cart`")||tn.includes(`"view bag`")||tn.includes(`"show cart`")||tn.includes(`"show bag`")||exactWords.includes(tn)||hp.endsWith(`"/koszyk`")||hp.endsWith(`"/cart`")||hp.endsWith(`"/basket`")||hp.endsWith(`"/bag`")){" ((1) ? "`n" : "")
-    ps .= "      e.click(); return true;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsIsCartEmpty = @'" ((1) ? "`n" : "")
-    ps .= "(function(){" ((1) ? "`n" : "")
-    ps .= "  var t=(document.body?document.body.innerText:`"`").toLowerCase();" ((1) ? "`n" : "")
-    ps .= "  return /(twój koszyk jest pusty|koszyk jest pusty|brak produktów w koszyku|your cart is empty|your bag is empty|shopping bag is empty)/.test(t);" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsIncQty = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  for(var b of pcfQAll(`"button`")){" ((1) ? "`n" : "")
-    ps .= "    if(b.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "    var r=b.getBoundingClientRect(); if(r.width<10||r.height<10) continue;" ((1) ? "`n" : "")
-    ps .= "    var t=(b.innerText||`"`").trim();" ((1) ? "`n" : "")
-    ps .= "    var al=(b.getAttribute(`"aria-label`")||`"`").toLowerCase();" ((1) ? "`n" : "")
-    ps .= "    if(t===`"+`"||al.includes(`"zwiększ`")||al.includes(`"increase`")||al.includes(`"plus`")){ b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var sel of pcfQAll(`"select`")){" ((1) ? "`n" : "")
-    ps .= "    if(sel.disabled||!sel.options||sel.options.length<2) continue;" ((1) ? "`n" : "")
-    ps .= "    var r=sel.getBoundingClientRect(); if(r.width<24||r.height<18) continue;" ((1) ? "`n" : "")
-    ps .= "    var meta=((sel.name||`"`")+`" `"+(sel.id||`"`")+`" `"+(sel.getAttribute(`"aria-label`")||`"`")).toLowerCase();" ((1) ? "`n" : "")
-    ps .= "    var allNum=true;" ((1) ? "`n" : "")
-    ps .= "    for(var i=0;i<Math.min(sel.options.length,5);i++){" ((1) ? "`n" : "")
-    ps .= "      if(!/^\d{1,2}(\s*szt\.?|\s*pcs\.?)?$/i.test((sel.options[i].text||sel.options[i].value||`"`").trim())){ allNum=false; break; }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if(allNum||meta.includes(`"qty`")||meta.includes(`"quant`")||meta.includes(`"ilosc`")||meta.includes(`"ilość`")||meta.includes(`"count`")){" ((1) ? "`n" : "")
-    ps .= "      if(sel.selectedIndex+1<sel.options.length){" ((1) ? "`n" : "")
-    ps .= "        sel.selectedIndex=sel.selectedIndex+1;" ((1) ? "`n" : "")
-    ps .= "        sel.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "        sel.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "        return true;" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsRemoveCpn = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var words=[`"usuń kod`",`"usuń rabat`",`"usuń kupon`",`"remove code`",`"remove coupon`",`"remove promo`",`"remove discount`"];" ((1) ? "`n" : "")
-    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
-    ps .= "    if(words.some(w=>t.includes(w))){ b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var b of pcfQAll(`"[class*=coupon i] button,[class*=promo i] button,[class*=discount i] button,[class*=voucher i] button,[class*=rabat i] button,[class*=kod i] button,[class*=chip i] button,[data-testid*=coupon i] button,[data-testid*=promo i] button`")){" ((1) ? "`n" : "")
-    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||b.getAttribute(`"title`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
-    ps .= "    if(t===`"×`"||t===`"x`"||t.includes(`"usuń`")||t.includes(`"usun`")||t.includes(`"remove`")||t.includes(`"delete`")||t.includes(`"clear`")||t.includes(`"wyczyść`")){ b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var el of pcfQAll(`"div,li,tr,section,p,span`")){" ((1) ? "`n" : "")
-    ps .= "    var tx=(el.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(tx.length>140||!/(uwzględnion\w+\s+(kupon|kod|rabat)|zastosowan\w+\s+(kod|kupon)|aktywny\s+kod|applied\s+(coupon|code))/.test(tx)) continue;" ((1) ? "`n" : "")
-    ps .= "    var row=el;" ((1) ? "`n" : "")
-    ps .= "    for(var l=0;l<2&&row;l++){" ((1) ? "`n" : "")
-    ps .= "      for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "        var rt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();" ((1) ? "`n" : "")
-    ps .= "        if(rt===`"usuń`"||rt===`"usun`"||rt===`"remove`"||rt===`"×`"||rt===`"x`"){ rb.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      row=row.parentElement;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsSearchFocus = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=znajdź i],input[placeholder*=search i],input[aria-label*=szuk i],input[aria-label*=search i],input[data-testid*=search i]`").find(el=>{" ((1) ? "`n" : "")
-    ps .= "    if(el.disabled||el.readOnly) return false;" ((1) ? "`n" : "")
-    ps .= "    var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "    return r.width>40&&r.height>14;" ((1) ? "`n" : "")
-    ps .= "  });" ((1) ? "`n" : "")
-    ps .= "  if(!s) return false;" ((1) ? "`n" : "")
-    ps .= "  s.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
-    ps .= "  s.click();" ((1) ? "`n" : "")
-    ps .= "  s.focus();" ((1) ? "`n" : "")
-    ps .= "  try{ s.select(); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "  return true;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsSearchSubmit = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var s=document.activeElement;" ((1) ? "`n" : "")
-    ps .= "  if(!s||s.tagName!==`"INPUT`"){" ((1) ? "`n" : "")
-    ps .= "    s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=search i]`").find(el=>{var r=el.getBoundingClientRect(); return r.width>40&&r.height>14;});" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  if(!s) return false;" ((1) ? "`n" : "")
-    ps .= "  var cur=s.parentElement;" ((1) ? "`n" : "")
-    ps .= "  for(var lvl=0; lvl<3 && cur; lvl++){" ((1) ? "`n" : "")
-    ps .= "    for(var b of cur.querySelectorAll(`"button[type=submit],button[aria-label*=szuk i],button[aria-label*=search i],button[data-testid*=search i]`")){" ((1) ? "`n" : "")
-    ps .= "      if(b.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "      var br=b.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "      if(br.width>14&&br.height>14){ b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    cur=cur.parentElement;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsFindInpCore = @'" ((1) ? "`n" : "")
-    ps .= "  var excl=/(postal|zip|poczt|sms|otp|2fa|pin|verify|weryf|blik|cvv|cvc|card|karta|email|mail|pass|hasl|phone|tel|search|szukaj|szukasz|login|user|nip|regon)/i;" ((1) ? "`n" : "")
-    ps .= "  var sels=`"input[name=reductions],input[name=discount_name],input[name=coupon_code],input#coupon_code,input[name*=promocode i],input[name*=rebate i],input[name*=discount_code i],.wc-block-components-totals-coupon__input input,input[name*=coupon i],input[name*=promo i],input[name*=voucher i],input[name*=discount i],input[name*=rabat i],input[name*=kod i],input[id*=coupon i],input[id*=promo i],input[id*=voucher i],input[id*=discount i],input[id*=rabat i],input[id*=kod i],input[placeholder*=kod i],input[placeholder*=kupon i],input[placeholder*=rabat i],input[placeholder*=promo i],input[placeholder*=coupon i],input[placeholder*=voucher i],input[placeholder*=discount i],input[aria-label*=kod i],input[aria-label*=kupon i],input[aria-label*=promo i],input[aria-label*=coupon i],input[aria-label*=discount i],input[data-testid*=coupon i],input[data-testid*=promo i],input[data-testid*=voucher i],input[data-testid*=code i],input[placeholder*=bon i],input[placeholder*=zniżk i],input[name=code],input[id=code]`";" ((1) ? "`n" : "")
-    ps .= "  function pcfFindCouponInput(){" ((1) ? "`n" : "")
-    ps .= "    for(var el of pcfQAll(sels)){" ((1) ? "`n" : "")
-    ps .= "      if(el.disabled||el.readOnly) continue;" ((1) ? "`n" : "")
-    ps .= "      var tp=(el.type||`"text`").toLowerCase();" ((1) ? "`n" : "")
-    ps .= "      if(tp===`"hidden`"||tp===`"checkbox`"||tp===`"radio`"||tp===`"submit`"||tp===`"button`"||tp===`"email`"||tp===`"password`"||tp===`"tel`") continue;" ((1) ? "`n" : "")
-    ps .= "      var meta=((el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));" ((1) ? "`n" : "")
-    ps .= "      if(excl.test(meta)) continue;" ((1) ? "`n" : "")
-    ps .= "      var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "      if(r.width>35&&r.height>14) return el;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    return null;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  function pcfClickApplyFor(inp){" ((1) ? "`n" : "")
-    ps .= "    var bad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|kasa|do\s+kasy|przejdź\s+dalej|kontynuuj|checkout|place\s+order|pay\s+now|buy\s+now|do\s+koszyka|to\s+cart|to\s+bag|usuń|usun|wyczyść|remove|delete|cancel|anuluj)/i;" ((1) ? "`n" : "")
-    ps .= "    var good=/(?:^|[\s.,:;!?()\[\]-])(zastosuj|aktywuj|użyj|uzyj|dodaj|zatwierdź|zatwierdz|sprawdź|sprawdz|ok|apply|redeem|przelicz)(?:$|[\s.,:;!?()\[\]-])/i;" ((1) ? "`n" : "")
-    ps .= "    function tryClickBtns(list){" ((1) ? "`n" : "")
-    ps .= "      for(var b of list){" ((1) ? "`n" : "")
-    ps .= "        if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
-    ps .= "        var r=b.getBoundingClientRect(); if(r.width<16||r.height<14) continue;" ((1) ? "`n" : "")
-    ps .= "        var l=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").trim());" ((1) ? "`n" : "")
-    ps .= "        if(!l||l.length>35||bad.test(l)) continue;" ((1) ? "`n" : "")
-    ps .= "        if(good.test(l)){ b.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      return false;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    var cur=inp.parentElement;" ((1) ? "`n" : "")
-    ps .= "    for(var lvl=0; lvl<4 && cur; lvl++){" ((1) ? "`n" : "")
-    ps .= "      if(tryClickBtns(cur.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;" ((1) ? "`n" : "")
-    ps .= "      cur=cur.parentElement;" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    if(inp.form && tryClickBtns(inp.form.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;" ((1) ? "`n" : "")
-    ps .= "    var goodSubmit=/^(?:→|>|»|\+|✓|ok)?$/i;" ((1) ? "`n" : "")
-    ps .= "    var fScope=inp.form||inp.parentElement;" ((1) ? "`n" : "")
-    ps .= "    if(fScope){" ((1) ? "`n" : "")
-    ps .= "      for(var sb of fScope.querySelectorAll(`"button[type=submit],input[type=submit]`")){" ((1) ? "`n" : "")
-    ps .= "        if(sb.disabled||sb.getAttribute(`"aria-disabled`")===`"true`") continue;" ((1) ? "`n" : "")
-    ps .= "        var sr=sb.getBoundingClientRect(); if(sr.width<16||sr.height<14) continue;" ((1) ? "`n" : "")
-    ps .= "        var sl=(sb.innerText||sb.value||sb.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
-    ps .= "        if(bad.test(sl)) continue;" ((1) ? "`n" : "")
-    ps .= "        if(goodSubmit.test(sl)||good.test(sl)){ sb.click(); return true; }" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "    var ir=inp.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "    var near=pcfQAll(`"button,input[type=submit]`").filter(b=>{" ((1) ? "`n" : "")
-    ps .= "      var br=b.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "      return Math.abs(br.top-ir.top)<110 && Math.abs(br.left-ir.right)<260;" ((1) ? "`n" : "")
-    ps .= "    });" ((1) ? "`n" : "")
-    ps .= "    return tryClickBtns(near);" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsExpandCoupon = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
-    ps .= "  if(pcfFindCouponInput()) return `"HAS_INPUT`";" ((1) ? "`n" : "")
-    ps .= "  var tw=[`"kody i kupony`",`"kod i kupon`",`"mam kod`",`"masz kod`",`"posiadam kod`",`"kod rabatowy`",`"kod promocyjny`",`"kod zniżkowy`",`"kody rabatowe`",`"dodaj kod`",`"dodaj kupon`",`"wpisz kod`",`"wprowadź kod`",`"użyj kodu`",`"użyj kuponu`",`"aktywuj kod`",`"kupon rabatowy`",`"bon rabatowy`",`"kody rabatowe i karty`",`"promo code`",`"discount code`",`"coupon code`",`"add promo`",`"add coupon`",`"have a promo`",`"have a code`",`"enter promo`",`"enter code`",`"voucher code`"];" ((1) ? "`n" : "")
-    ps .= "  var payNo=/(zamów|zamow|zapłać|zaplac|kupuj|płatno|platno|dostaw|delivery|checkout|place order|pay now|kasa|premium)/i;" ((1) ? "`n" : "")
-    ps .= "  var addBtnRe=/^(dodaj|wpisz|użyj|rozwiń|aktywuj|add|apply|enter|\+)$/i;" ((1) ? "`n" : "")
-    ps .= "  var allBtns=pcfQAll(`"button,summary,[role=button],a,span[role=button],div[tabindex],input[type=checkbox],label`");" ((1) ? "`n" : "")
-    ps .= "  for(var t of allBtns){" ((1) ? "`n" : "")
-    ps .= "    if(t.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "    var r=t.getBoundingClientRect(); if(r.width<14||r.height<12) continue;" ((1) ? "`n" : "")
-    ps .= "    var tx=(t.innerText||t.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(!tx||tx.length>80||payNo.test(tx)) continue;" ((1) ? "`n" : "")
-    ps .= "    if(tw.some(w=>tx.includes(w))){" ((1) ? "`n" : "")
-    ps .= "      if(t.tagName===`"BUTTON`"||t.tagName===`"SUMMARY`"||t.getAttribute(`"role`")===`"button`"||t.tagName===`"A`"||t.type===`"checkbox`"){" ((1) ? "`n" : "")
-    ps .= "        try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      var p=t.parentElement;" ((1) ? "`n" : "")
-    ps .= "      for(var lvl=0; lvl<3 && p; lvl++){" ((1) ? "`n" : "")
-    ps .= "        for(var ab of p.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "          if(ab===t||ab.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "          var abr=ab.getBoundingClientRect(); if(abr.width<14||abr.height<12) continue;" ((1) ? "`n" : "")
-    ps .= "          var abt=(ab.innerText||ab.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
-    ps .= "          if(abt&&!payNo.test(abt)&&addBtnRe.test(abt)){" ((1) ? "`n" : "")
-    ps .= "            try{ ab.scrollIntoView({block:`"center`",behavior:`"instant`"}); ab.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
-    ps .= "          }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        p=p.parentElement;" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  for(var h of pcfQAll(`"div,span,p,h2,h3,h4`")){" ((1) ? "`n" : "")
-    ps .= "    var ht=(h.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(!ht||ht.length>42||payNo.test(ht)) continue;" ((1) ? "`n" : "")
-    ps .= "    if(h.children.length>2) continue;" ((1) ? "`n" : "")
-    ps .= "    if(/^(kody i kupony|kod rabatowy|kod promocyjny|kupon rabatowy|masz kod.*|posiadam kod.*|kody rabatowe.*)$/i.test(ht)){" ((1) ? "`n" : "")
-    ps .= "      var row=h.parentElement;" ((1) ? "`n" : "")
-    ps .= "      for(var rl=0; rl<3 && row; rl++){" ((1) ? "`n" : "")
-    ps .= "        for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "          if(rb.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "          var rbr=rb.getBoundingClientRect(); if(rbr.width<14||rbr.height<12) continue;" ((1) ? "`n" : "")
-    ps .= "          var rbt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").trim();" ((1) ? "`n" : "")
-    ps .= "          if(rbt&&!payNo.test(rbt)&&addBtnRe.test(rbt)){" ((1) ? "`n" : "")
-    ps .= "            try{ rb.scrollIntoView({block:`"center`",behavior:`"instant`"}); rb.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
-    ps .= "          }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        row=row.parentElement;" ((1) ? "`n" : "")
-    ps .= "      }" ((1) ? "`n" : "")
-    ps .= "      try{ h.scrollIntoView({block:`"center`",behavior:`"instant`"}); h.click(); return `"EXPANDED`"; }catch(e){}" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return `"NO_TOGGLE`";" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsPrepCouponInput = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
-    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
-    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
-    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
-    ps .= "  inp.click();" ((1) ? "`n" : "")
-    ps .= "  inp.focus();" ((1) ? "`n" : "")
-    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(`"`"); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "  try{ inp.select(); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "  return `"READY:`" + (inp.value||`"`").length;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsVerifyCouponVal = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
-    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
-    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
-    ps .= "  return inp.value||`"`";" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsApplyTpl = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
-    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
-    ps .= "  if(!inp) return `"NO_INPUT`";" ((1) ? "`n" : "")
-    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
-    ps .= "  inp.focus();" ((1) ? "`n" : "")
-    ps .= "  var prev=inp.value;" ((1) ? "`n" : "")
-    ps .= "  var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;" ((1) ? "`n" : "")
-    ps .= "  set.call(inp,`"__CODE__`");" ((1) ? "`n" : "")
-    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(prev); }catch(e){}" ((1) ? "`n" : "")
-    ps .= "  inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "  inp.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "  inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "  if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }" ((1) ? "`n" : "")
-    ps .= "  if(!pcfClickApplyFor(inp)){" ((1) ? "`n" : "")
-    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keydown`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return `"APPLIED`";" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsClickApplyOnly = '(function(){' + $JsHelpers + $JsFindInpCore + @'" ((1) ? "`n" : "")
-    ps .= "  var inp=pcfFindCouponInput();" ((1) ? "`n" : "")
-    ps .= "  if(!inp) return false;" ((1) ? "`n" : "")
-    ps .= "  return pcfClickApplyFor(inp);" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsDumpInteractive = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;" ((1) ? "`n" : "")
-    ps .= "  var items=[], idx=0;" ((1) ? "`n" : "")
-    ps .= "  for(var el of pcfQAll(`"input,button,summary,label,[role=button],div[tabindex],span[role=button]`")){" ((1) ? "`n" : "")
-    ps .= "    if(el.disabled) continue;" ((1) ? "`n" : "")
-    ps .= "    var tp=(el.type||`"`").toLowerCase();" ((1) ? "`n" : "")
-    ps .= "    if(tp===`"hidden`"||tp===`"password`"||tp===`"email`") continue;" ((1) ? "`n" : "")
-    ps .= "    var r=el.getBoundingClientRect();" ((1) ? "`n" : "")
-    ps .= "    if(r.width<14||r.height<12) continue;" ((1) ? "`n" : "")
-    ps .= "    var tx=(el.innerText||el.value||`"`").replace(/\s+/g,`" `").trim().slice(0,65);" ((1) ? "`n" : "")
-    ps .= "    var meta=(tx+`" `"+(el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));" ((1) ? "`n" : "")
-    ps .= "    if(payBad.test(meta)) continue;" ((1) ? "`n" : "")
-    ps .= "    if(!tx && el.tagName!==`"INPUT`") continue;" ((1) ? "`n" : "")
-    ps .= "    el.setAttribute(`"data-pcf-idx`", String(idx));" ((1) ? "`n" : "")
-    ps .= "    items.push({i:idx, tag:el.tagName.toLowerCase(), t:tp, txt:tx, ph:(el.placeholder||`"`").slice(0,50), nm:(el.name||`"`").slice(0,35), id:(el.id||`"`").slice(0,35), al:(el.getAttribute(`"aria-label`")||`"`").slice(0,50)});" ((1) ? "`n" : "")
-    ps .= "    idx++;" ((1) ? "`n" : "")
-    ps .= "    if(items.length>=70) break;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return JSON.stringify(items);" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsAiClickIdxTpl = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;" ((1) ? "`n" : "")
-    ps .= "  for(var el of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){" ((1) ? "`n" : "")
-    ps .= "    var l=(el.innerText||el.value||el.getAttribute(`"aria-label`")||`"`");" ((1) ? "`n" : "")
-    ps .= "    if(payBad.test(l)) return false;" ((1) ? "`n" : "")
-    ps .= "    el.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
-    ps .= "    el.click();" ((1) ? "`n" : "")
-    ps .= "    return true;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return false;" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsAiFillIdxTpl = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  for(var inp of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){" ((1) ? "`n" : "")
-    ps .= "    if(inp.tagName!==`"INPUT`") return `"NO_INPUT`";" ((1) ? "`n" : "")
-    ps .= "    inp.scrollIntoView({block:`"center`",behavior:`"instant`"});" ((1) ? "`n" : "")
-    ps .= "    inp.focus();" ((1) ? "`n" : "")
-    ps .= "    var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;" ((1) ? "`n" : "")
-    ps .= "    set.call(inp,`"`");" ((1) ? "`n" : "")
-    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "    set.call(inp,`"__CODE__`");" ((1) ? "`n" : "")
-    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "    inp.dispatchEvent(new Event(`"change`",{bubbles:true}));" ((1) ? "`n" : "")
-    ps .= "    if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }" ((1) ? "`n" : "")
-    ps .= "    return `"FILLED`";" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return `"NO_INPUT`";" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$JsAlerts = '(function(){' + $JsHelpers + @'" ((1) ? "`n" : "")
-    ps .= "  var out=[];" ((1) ? "`n" : "")
-    ps .= "  for(var el of pcfQAll(`"[role=alert],[aria-live],[class*=alert i],[class*=warning i],[class*=feedback i],[class*=invalid i],[class*=error i],[class*=notice i],[class*=message i],[class*=msg i],[class*=discount i],[class*=coupon i],[class*=voucher i],[class*=rabat i],[class*=toast i],[data-testid*=toast i],[data-testid*=alert i]`")){" ((1) ? "`n" : "")
-    ps .= "    var r=el.getBoundingClientRect(); if(r.width<10||r.height<8) continue;" ((1) ? "`n" : "")
-    ps .= "    var tx=(el.innerText||`"`").replace(/\s+/g,`" `").trim();" ((1) ? "`n" : "")
-    ps .= "    if(tx.length>=4&&tx.length<=220&&out.indexOf(tx)===-1) out.push(tx);" ((1) ? "`n" : "")
-    ps .= "    if(out.length>=12) break;" ((1) ? "`n" : "")
-    ps .= "  }" ((1) ? "`n" : "")
-    ps .= "  return out.join(`" | `");" ((1) ? "`n" : "")
-    ps .= "})()" ((1) ? "`n" : "")
-    ps .= "'@" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "$CouponList = @($Jobs.coupons)" ((1) ? "`n" : "")
-    ps .= "$TotalCount = $CouponList.Count" ((1) ? "`n" : "")
-    ps .= "$ProdKey = ''" ((1) ? "`n" : "")
-    ps .= "$CartReady = $false" ((1) ? "`n" : "")
-    ps .= "$CartBaseUrl = ''" ((1) ? "`n" : "")
-    ps .= "$EmptyStrikes = 0" ((1) ? "`n" : "")
-    ps .= "$BlankBlocked = $false" ((1) ? "`n" : "")
-    ps .= "try {" ((1) ? "`n" : "")
-    ps .= "    foreach ($c in $CouponList) {" ((1) ? "`n" : "")
-    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "        $steps = New-Object System.Collections.Generic.List[string]" ((1) ? "`n" : "")
-    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Analiza warunków dla ' + $c.code + '...')" ((1) ? "`n" : "")
-    ps .= "        if ($c.requires_app) { $steps.Add('Uwaga: kod oznaczony jako do aplikacji mobilnej') }" ((1) ? "`n" : "")
-    ps .= "        $myProdKey = ([string]$c.category).Trim().ToLower() + '|' + ([string]$c.keyword).Trim().ToLower()" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        if ($BlankBlocked) {" ((1) ? "`n" : "")
-    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę lub blokadę botów — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "            continue" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if ($EmptyStrikes -ge 2 -and -not $CartReady) {" ((1) ? "`n" : "")
-    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie udało się automatycznie dodać produktu do koszyka — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "            continue" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if (-not $CartReady -or ($ProdKey -ne $myProdKey -and $myProdKey -ne '|')) {" ((1) ? "`n" : "")
-    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Otwieranie sklepu ' + $Jobs.store_url + '...')" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Page.navigate' @{ url = $Jobs.store_url } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Wait-PageReady 7500" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
-    ps .= "            Snap-Screen" ((1) ? "`n" : "")
-    ps .= "            $steps.Add('Otwarto ' + $Jobs.store_url)" ((1) ? "`n" : "")
-    ps .= "            $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
-    ps .= "            if ($homeLen -lt 20 -and -not (Eval-JS $JsCaptcha)) {" ((1) ? "`n" : "")
-    ps .= "                Start-Sleep -Milliseconds 1800" ((1) ? "`n" : "")
-    ps .= "                $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')" ((1) ? "`n" : "")
-    ps .= "                if ($homeLen -lt 20) {" ((1) ? "`n" : "")
-    ps .= "                    $BlankBlocked = $true" ((1) ? "`n" : "")
-    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę (możliwa blokada botów) — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "                    continue" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
-    ps .= "                if ($Jobs.visible) {" ((1) ? "`n" : "")
-    ps .= "                    Set-Step $c.code $c.idx $TotalCount 'Wykryto CAPTCHA — rozwiąż w oknie przeglądarki (25s)...'" ((1) ? "`n" : "")
-    ps .= "                    for ($cw = 0; $cw -lt 17; $cw++) {" ((1) ? "`n" : "")
-    ps .= "                        if (Test-Path -LiteralPath $StopFlag) { break }" ((1) ? "`n" : "")
-    ps .= "                        Start-Sleep -Milliseconds 1500" ((1) ? "`n" : "")
-    ps .= "                        if (-not (Eval-JS $JsCaptcha)) { break }" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "                if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
-    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
-    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Strona zablokowana przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "                    continue" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "            $kw = if ($c.keyword) { $c.keyword } else { $c.category }" ((1) ? "`n" : "")
-    ps .= "            if ($kw) {" ((1) ? "`n" : "")
-    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Wyszukiwanie w sklepie: ' + $kw)" ((1) ? "`n" : "")
-    ps .= "                $focusedSearch = [bool](Eval-JS $JsSearchFocus)" ((1) ? "`n" : "")
-    ps .= "                if ($focusedSearch) {" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Input.insertText' @{ text = $kw } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
-    ps .= "                    $subOk = [bool](Eval-JS $JsSearchSubmit)" ((1) ? "`n" : "")
-    ps .= "                    if (-not $subOk) {" ((1) ? "`n" : "")
-    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                    $steps.Add('Wyszukano w sklepie: ' + $kw)" ((1) ? "`n" : "")
-    ps .= "                    Wait-PageReady 6500" ((1) ? "`n" : "")
-    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
-    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Dodawanie produktu do koszyka...')" ((1) ? "`n" : "")
-    ps .= "            $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
-    ps .= "            if (-not $added) {" ((1) ? "`n" : "")
-    ps .= "                Start-Sleep -Milliseconds 350" ((1) ? "`n" : "")
-    ps .= "                $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if (-not $added) {" ((1) ? "`n" : "")
-    ps .= "                $prodUrl = Eval-JS $JsFindProd" ((1) ? "`n" : "")
-    ps .= "                if ($prodUrl) {" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Page.navigate' @{ url = $prodUrl } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Wait-PageReady 6500" ((1) ? "`n" : "")
-    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 500 }" ((1) ? "`n" : "")
-    ps .= "                    $steps.Add('Otwarto stronę produktu')" ((1) ? "`n" : "")
-    ps .= "                    $added = Eval-JS $JsAddCart" ((1) ? "`n" : "")
-    ps .= "                    if (-not $added) { Start-Sleep -Milliseconds 500; $added = Eval-JS $JsAddCart }" ((1) ? "`n" : "")
-    ps .= "                    Snap-Screen" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if ($added) { $steps.Add('Dodano produkt do koszyka'); Start-Sleep -Milliseconds 1600 }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Przejście do koszyka...')" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsGoCart) {" ((1) ? "`n" : "")
-    ps .= "                Wait-PageReady 6000" ((1) ? "`n" : "")
-    ps .= "                $steps.Add('Przejście do koszyka')" ((1) ? "`n" : "")
-    ps .= "            } else {" ((1) ? "`n" : "")
-    ps .= "                $base = $Jobs.store_url.TrimEnd('/')" ((1) ? "`n" : "")
-    ps .= "                $cartPaths = if ($base -match '(?i)\.pl($|/)') { @('/koszyk', '/cart', '/checkout/cart', '/checkout', '/zamowienie') } else { @('/cart', '/bag', '/checkout/cart', '/checkout', '/basket') }" ((1) ? "`n" : "")
-    ps .= "                $openedCart = $false" ((1) ? "`n" : "")
-    ps .= "                foreach ($cp in $cartPaths) {" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Page.navigate' @{ url = ($base + $cp) } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Wait-PageReady 5500" ((1) ? "`n" : "")
-    ps .= "                    $curUrl = [string](Eval-JS 'location.href')" ((1) ? "`n" : "")
-    ps .= "                    $curTxtChk = [string](Eval-JS 'document.body?document.body.innerText.slice(0,1500):`"`"')" ((1) ? "`n" : "")
-    ps .= "                    if ($curTxtChk.Trim().Length -gt 120 -and ($curUrl -notmatch '(?i)(404|not-found|error)') -and ($curTxtChk -notmatch '(?i)(ta strona już nie istnieje|nie znaleziono strony|page not found|błąd 404)')) {" ((1) ? "`n" : "")
-    ps .= "                        $steps.Add('Otwarto koszyk (' + $cp + ')')" ((1) ? "`n" : "")
-    ps .= "                        $openedCart = $true" ((1) ? "`n" : "")
-    ps .= "                        break" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "                if (-not $openedCart) { $steps.Add('Próba otwarcia koszyka') }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }" ((1) ? "`n" : "")
-    ps .= "            for ($sp = 0; $sp -lt 10; $sp++) {" ((1) ? "`n" : "")
-    ps .= "                $spReady = [bool](Eval-JS 'Boolean(document.body && document.body.innerText.trim().length > 260 && document.querySelectorAll(`"button,a,input`").length > 8 && !/^(?:ładowanie|loading)/i.test(document.body.innerText.trim()))')" ((1) ? "`n" : "")
-    ps .= "                if ($spReady) { break }" ((1) ? "`n" : "")
-    ps .= "                Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
-    ps .= "            Snap-Screen" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCaptcha) {" ((1) ? "`n" : "")
-    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk zablokowany przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "                continue" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsIsCartEmpty) {" ((1) ? "`n" : "")
-    ps .= "                $EmptyStrikes++" ((1) ? "`n" : "")
-    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk sklepu pozostał pusty (nie udało się automatycznie dodać produktu — np. wymagany wybór wariantu).' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "                continue" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            $ProdKey = $myProdKey" ((1) ? "`n" : "")
-    ps .= "            $CartReady = $true" ((1) ? "`n" : "")
-    ps .= "            $CartBaseUrl = [string](Eval-JS 'location.href')" ((1) ? "`n" : "")
-    ps .= "        } else {" ((1) ? "`n" : "")
-    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        if ($c.min_items -gt 1) {" ((1) ? "`n" : "")
-    ps .= "            for ($qIdx = 1; $qIdx -lt $c.min_items; $qIdx++) {" ((1) ? "`n" : "")
-    ps .= "                if (Eval-JS $JsIncQty) { Start-Sleep -Milliseconds 900 }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            $steps.Add('Zwiększono liczbę sztuk do min. ' + $c.min_items)" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if ($c.min_spend -gt 0) {" ((1) ? "`n" : "")
-    ps .= "            $bt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
-    ps .= "            $pt = Parse-Total $bt" ((1) ? "`n" : "")
-    ps .= "            if ($pt -and $pt.val -lt $c.min_spend) {" ((1) ? "`n" : "")
-    ps .= "                for ($k = 0; $k -lt 5; $k++) {" ((1) ? "`n" : "")
-    ps .= "                    if (-not (Eval-JS $JsIncQty)) { break }" ((1) ? "`n" : "")
-    ps .= "                    Start-Sleep -Milliseconds 1000" ((1) ? "`n" : "")
-    ps .= "                    $nt = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))" ((1) ? "`n" : "")
-    ps .= "                    if ($nt -and $nt.val -ge $c.min_spend) {" ((1) ? "`n" : "")
-    ps .= "                        $steps.Add('Osiągnięto min. kwotę (' + $nt.val + ' ' + $nt.cur + ')')" ((1) ? "`n" : "")
-    ps .= "                        break" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Testowanie kodu ' + $c.code + ' w koszyku...')" ((1) ? "`n" : "")
-    ps .= "        $expState = [string](Eval-JS $JsExpandCoupon)" ((1) ? "`n" : "")
-    ps .= "        if ($expState -eq 'NO_TOGGLE') {" ((1) ? "`n" : "")
-    ps .= "            for ($nw = 0; $nw -lt 6; $nw++) {" ((1) ? "`n" : "")
-    ps .= "                Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
-    ps .= "                $expState = [string](Eval-JS $JsExpandCoupon)" ((1) ? "`n" : "")
-    ps .= "                if ($expState -ne 'NO_TOGGLE') { break }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        if ($expState -eq 'EXPANDED') {" ((1) ? "`n" : "")
-    ps .= "            for ($ew = 0; $ew -lt 6; $ew++) {" ((1) ? "`n" : "")
-    ps .= "                Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
-    ps .= "                if ([string](Eval-JS $JsPrepCouponInput) -ne 'NO_INPUT') { break }" ((1) ? "`n" : "")
-    ps .= "                if ($ew -eq 2) { Eval-JS $JsExpandCoupon | Out-Null }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        $beforeTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
-    ps .= "        $beforeTot = Parse-Total $beforeTxt" ((1) ? "`n" : "")
-    ps .= "        $beforeAlerts = [string](Eval-JS $JsAlerts)" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        $codeJs = $c.code.Replace('\','\\').Replace('`"','\`"').Replace(`"``r`",'').Replace(`"``n`",'').Replace([string][char]0x2028,'').Replace([string][char]0x2029,'')" ((1) ? "`n" : "")
-    ps .= "        $prepState = [string](Eval-JS $JsPrepCouponInput)" ((1) ? "`n" : "")
-    ps .= "        $appState = 'NO_INPUT'" ((1) ? "`n" : "")
-    ps .= "        if ($prepState -like 'READY:*') {" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Start-Sleep -Milliseconds 150" ((1) ? "`n" : "")
-    ps .= "            Eval-JS '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));a.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));}})()' | Out-Null" ((1) ? "`n" : "")
-    ps .= "            Start-Sleep -Milliseconds 200" ((1) ? "`n" : "")
-    ps .= "            $typedVal = [string](Eval-JS $JsVerifyCouponVal)" ((1) ? "`n" : "")
-    ps .= "            if ($typedVal -ne $c.code) {" ((1) ? "`n" : "")
-    ps .= "                $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
-    ps .= "            } else {" ((1) ? "`n" : "")
-    ps .= "                $clickedNative = Eval-JS $JsClickApplyOnly" ((1) ? "`n" : "")
-    ps .= "                if (-not $clickedNative) {" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "                $appState = 'APPLIED'" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        # AI DOM FALLBACK: gdy standardowe selektory nie znalazły pola kodu w koszyku" ((1) ? "`n" : "")
-    ps .= "        if ($appState -ne 'APPLIED' -and $Jobs.ai -and $Jobs.ai.enabled -and -not (Test-Path -LiteralPath $StopFlag)) {" ((1) ? "`n" : "")
-    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI analizuje strukturę koszyka...')" ((1) ? "`n" : "")
-    ps .= "            $domDump = [string](Eval-JS $JsDumpInteractive)" ((1) ? "`n" : "")
-    ps .= "            if ($domDump -and $domDump.Length -gt 10) {" ((1) ? "`n" : "")
-    ps .= "                $aiSys = 'Jesteś asystentem DOM dla koszyka sklepu. Z podanej listy elementów wybierz indeksy (pole i) wyłącznie dla pola kodu rabatowego. NIGDY nie wybieraj przycisków płatności, zamówienia, logowania, wyszukiwarki ani kodu pocztowego. Zwróć wyłącznie JSON: {`"toggle_idx`":-1,`"input_idx`":-1,`"apply_idx`":-1}.'" ((1) ? "`n" : "")
-    ps .= "                $aiUi = Invoke-AiJson $aiSys ('Elementy DOM koszyka: ' + $domDump)" ((1) ? "`n" : "")
-    ps .= "                if ($aiUi) {" ((1) ? "`n" : "")
-    ps .= "                    $tIdx = if ($null -ne $aiUi.toggle_idx) { [int]$aiUi.toggle_idx } else { -1 }" ((1) ? "`n" : "")
-    ps .= "                    $iIdx = if ($null -ne $aiUi.input_idx) { [int]$aiUi.input_idx } else { -1 }" ((1) ? "`n" : "")
-    ps .= "                    $aIdx = if ($null -ne $aiUi.apply_idx) { [int]$aiUi.apply_idx } else { -1 }" ((1) ? "`n" : "")
-    ps .= "                    if ($tIdx -ge 0 -and $iIdx -lt 0) {" ((1) ? "`n" : "")
-    ps .= "                        if (Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$tIdx))) {" ((1) ? "`n" : "")
-    ps .= "                            Start-Sleep -Milliseconds 650" ((1) ? "`n" : "")
-    ps .= "                            $steps.Add('AI rozwinęło sekcję kodu rabatowego')" ((1) ? "`n" : "")
-    ps .= "                            $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                    if ($appState -ne 'APPLIED' -and $iIdx -ge 0) {" ((1) ? "`n" : "")
-    ps .= "                        $fillRes = [string](Eval-JS ($JsAiFillIdxTpl.Replace('__IDX__', [string]$iIdx).Replace('__CODE__', $codeJs)))" ((1) ? "`n" : "")
-    ps .= "                        if ($fillRes -eq 'NEED_NATIVE_TYPE') {" ((1) ? "`n" : "")
-    ps .= "                            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                            Start-Sleep -Milliseconds 250" ((1) ? "`n" : "")
-    ps .= "                            $fillRes = 'FILLED'" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                        if ($fillRes -eq 'FILLED') {" ((1) ? "`n" : "")
-    ps .= "                            $didAiApply = $false" ((1) ? "`n" : "")
-    ps .= "                            if ($aIdx -ge 0) { $didAiApply = [bool](Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$aIdx))) }" ((1) ? "`n" : "")
-    ps .= "                            if (-not $didAiApply) {" ((1) ? "`n" : "")
-    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null" ((1) ? "`n" : "")
-    ps .= "                            }" ((1) ? "`n" : "")
-    ps .= "                            $steps.Add('AI zlokalizowało pole kodu i zastosowało ' + $c.code)" ((1) ? "`n" : "")
-    ps .= "                            $appState = 'APPLIED'" ((1) ? "`n" : "")
-    ps .= "                        }" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        if ($appState -ne 'APPLIED') {" ((1) ? "`n" : "")
-    ps .= "            Snap-Screen" ((1) ? "`n" : "")
-    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie znaleziono pola na kod rabatowy w koszyku (sklep może wymagać logowania lub przejścia do kasy).' '' $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "            continue" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        $steps.Add('Wpisano kod ' + $c.code + ' w koszyku')" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        $afterTxt = ''" ((1) ? "`n" : "")
-    ps .= "        $afterTot = $null" ((1) ? "`n" : "")
-    ps .= "        $capturedAlerts = ''" ((1) ? "`n" : "")
-    ps .= "        for ($poll = 0; $poll -lt 16; $poll++) {" ((1) ? "`n" : "")
-    ps .= "            Start-Sleep -Milliseconds 500" ((1) ? "`n" : "")
-    ps .= "            $curAlerts = [string](Eval-JS $JsAlerts)" ((1) ? "`n" : "")
-    ps .= "            if ($curAlerts -and $curAlerts -ne $beforeAlerts) { $capturedAlerts = $curAlerts }" ((1) ? "`n" : "")
-    ps .= "            $curTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')" ((1) ? "`n" : "")
-    ps .= "            $curTot = Parse-Total $curTxt" ((1) ? "`n" : "")
-    ps .= "            $afterTxt = $curTxt" ((1) ? "`n" : "")
-    ps .= "            $afterTot = $curTot" ((1) ? "`n" : "")
-    ps .= "            if ($beforeTot -and $curTot -and ($beforeTot.curIso -eq $curTot.curIso) -and $curTot.val -lt ($beforeTot.val - 0.01)) { break }" ((1) ? "`n" : "")
-    ps .= "            if ($poll -ge 3 -and $capturedAlerts -and ($capturedAlerts -notmatch '(?i)(ładowan|przeliczan|sprawdzan|loading|applying|please\s+wait)')) { break }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        Snap-Screen" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        $bSet = @{}" ((1) ? "`n" : "")
-    ps .= "        foreach ($ln in ($beforeTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s) { $bSet[$s] = $true } }" ((1) ? "`n" : "")
-    ps .= "        $newLines = @()" ((1) ? "`n" : "")
-    ps .= "        foreach ($ln in ($afterTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s -and -not $bSet.ContainsKey($s)) { $newLines += $s } }" ((1) ? "`n" : "")
-    ps .= "        $diff = (($newLines | Select-Object -First 18) -join ' | ')" ((1) ? "`n" : "")
-    ps .= "        if ($capturedAlerts) { $diff = ($capturedAlerts + ' | ' + $diff).Trim(' |') }" ((1) ? "`n" : "")
-    ps .= "" ((1) ? "`n" : "")
-    ps .= "        $st = 'invalid'" ((1) ? "`n" : "")
-    ps .= "        $msg = 'Kod nie obniżył kwoty koszyka ani nie wyświetlił potwierdzenia rabatu.'" ((1) ? "`n" : "")
-    ps .= "        $sav = ''" ((1) ? "`n" : "")
-    ps .= "        if ($beforeTot -and $afterTot -and ($beforeTot.curIso -eq $afterTot.curIso) -and $afterTot.val -lt ($beforeTot.val - 0.01)) {" ((1) ? "`n" : "")
-    ps .= "            $sv = $beforeTot.val - $afterTot.val" ((1) ? "`n" : "")
-    ps .= "            $pc = [Math]::Round(($sv / $beforeTot.val) * 100)" ((1) ? "`n" : "")
-    ps .= "            $cur = if ($afterTot.cur) { $afterTot.cur } else { $beforeTot.cur }" ((1) ? "`n" : "")
-    ps .= "            $st = 'valid'" ((1) ? "`n" : "")
-    ps .= "            $sav = ('-' + [string]::Format('{0:F2}', $sv) + ' ' + $cur + ' (-' + $pc + '%)')" ((1) ? "`n" : "")
-    ps .= "            $msg = ('DZIAŁA! Cena spadła z ' + [string]::Format('{0:F2}', $beforeTot.val) + ' ' + $cur + ' do ' + [string]::Format('{0:F2}', $afterTot.val) + ' ' + $cur + '.')" ((1) ? "`n" : "")
-    ps .= "        } else {" ((1) ? "`n" : "")
-    ps .= "            $aiJudged = $false" ((1) ? "`n" : "")
-    ps .= "            if ($Jobs.ai -and $Jobs.ai.enabled -and $diff.Length -ge 4 -and -not (Test-Path -LiteralPath $StopFlag)) {" ((1) ? "`n" : "")
-    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI ocenia odpowiedź koszyka...')" ((1) ? "`n" : "")
-    ps .= "                $bTotStr = if ($beforeTot) { ([string]$beforeTot.val + ' ' + $beforeTot.cur) } else { 'brak' }" ((1) ? "`n" : "")
-    ps .= "                $aTotStr = if ($afterTot) { ([string]$afterTot.val + ' ' + $afterTot.cur) } else { 'brak' }" ((1) ? "`n" : "")
-    ps .= "                $aiSysV = 'Oceniaj wynik wpisania kodu rabatowego w koszyku sklepu. Zwróć wyłącznie JSON: {`"status`":`"valid`"|`"invalid`"|`"condition_not_met`"|`"manual_needed`",`"savings`":`"krótki rabat lub pusty string`",`"message`":`"1 konkretne zdanie po polsku`"}. Ustaw valid TYLKO gdy sklep jednoznacznie potwierdził naliczenie rabatu, darmowej dostawy lub gratisu. Gdy brakuje kwoty minimalnej, logowania, aplikacji lub kategorii -> condition_not_met. Gdy kod odrzucony lub brak zmiany -> invalid.'" ((1) ? "`n" : "")
-    ps .= "                $aiUserV = ('Kod: ' + $c.code + `"``nSuma przed: `" + $bTotStr + `"``nSuma po: `" + $aTotStr + `"``nNowe komunikaty sklepu: `" + $diff.Substring(0, [Math]::Min(1400, $diff.Length)))" ((1) ? "`n" : "")
-    ps .= "                $vObj = Invoke-AiJson $aiSysV $aiUserV" ((1) ? "`n" : "")
-    ps .= "                if ($vObj -and $vObj.status -and @('valid','invalid','condition_not_met','manual_needed') -contains ([string]$vObj.status)) {" ((1) ? "`n" : "")
-    ps .= "                    $st = [string]$vObj.status" ((1) ? "`n" : "")
-    ps .= "                    if ($vObj.message) { $msg = [string]$vObj.message }" ((1) ? "`n" : "")
-    ps .= "                    if ($vObj.savings) { $sav = [string]$vObj.savings }" ((1) ? "`n" : "")
-    ps .= "                    $steps.Add('AI oceniło komunikat koszyka (' + $st + ')')" ((1) ? "`n" : "")
-    ps .= "                    $aiJudged = $true" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "            if (-not $aiJudged) {" ((1) ? "`n" : "")
-    ps .= "                if ($diff -match '(?i)(nie\s+rozpoznano\s+(?:tego\s+)?kodu|nie\s+aktywowano\s+kodu|sprawdź\s+poprawność\s+kodu|kod\s+(?:jest\s+)?(?:nieprawidłow|niepoprawn|nieaktywny|nieważny|wygasł)|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|błędny\s+kod|kod\s+nie\s+istnieje|kod\s+nie\s+działa|został\s+już\s+wykorzystany|limit\s+użyć\s+(?:został\s+)?wyczerpany|(?:invalid|expired|not\s+valid|not\s+found|already\s+used)\s*(?:promo|coupon|voucher|discount)?\s*code|kod\s+nie\s+został\s+(?:zastosowany|aktywowany|znaleziony))') {" ((1) ? "`n" : "")
-    ps .= "                    $st = 'invalid'" ((1) ? "`n" : "")
-    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
-    ps .= "                } elseif ($diff -match '(?i)(uwzględnion\w+\s+(?:kupon|kod|rabat)[^|]{0,60}|kupon\s+uwzględniony[^|]{0,60}|kod\s+(?:rabatowy\s+|promocyjny\s+)?(?:został\s+)?(?:zastosowany|aktywowany|dodany|przyjęty)|rabat\s+(?:został\s+)?(?:naliczony|dodany)|rabat\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|zniżka\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|kod\s+aktywny|twój\s+rabat|obniżono\s+cenę|zaoszczędzisz(?:\s+na\s+zamówieniu)?\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędzasz\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędność\s*:\s*\d+|(?:coupon|promo|voucher|discount)\s*(?:code\s+)?(?:applied|accepted|added|activated)|you\s+saved)' -and $diff -notmatch '(?i)(nie\s+rozpoznano|nie\s+aktywowano|nie\s+został|nieprawidłow|wygasł|invalid|expired|not\s+valid)') {" ((1) ? "`n" : "")
-    ps .= "                    $hitTxt = $Matches[0].Trim()" ((1) ? "`n" : "")
-    ps .= "                    $st = 'valid'" ((1) ? "`n" : "")
-    ps .= "                    $sav = 'Kod zastosowany'" ((1) ? "`n" : "")
-    ps .= "                    if ($diff -match '(?i)(-\s*\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {" ((1) ? "`n" : "")
-    ps .= "                        $sav = ($Matches[1] -replace '\s+',' ')" ((1) ? "`n" : "")
-    ps .= "                    } elseif ($diff -match '(?i)(?:zaoszczędzisz(?:\s+na\s+zamówieniu)?|oszczędzasz)\s+(\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {" ((1) ? "`n" : "")
-    ps .= "                        $sav = ('-' + ($Matches[1] -replace '\s+',' '))" ((1) ? "`n" : "")
-    ps .= "                    }" ((1) ? "`n" : "")
-    ps .= "                    $msg = ('DZIAŁA! Sklep potwierdził kod: ' + $hitTxt + $(if ($sav -ne 'Kod zastosowany') { ' (' + $sav + ')' } else { '' }))" ((1) ? "`n" : "")
-    ps .= "                } elseif ($diff -match '(?i)(minimaln\w+\s+(?:wartoś|kwot|zamówien)|minimum\s+(?:spend|order|amount)|brak\s+produktów\s+objętych|nie\s+obejmuje|wykluczon|nie\s+spełnia\s+warunk|nie\s+łączy\s+się|nie\s+dotyczy|tylko\s+dla|zaloguj\s+się|wymagane\s+logowan|log\s+in|sign\s+in|musi\s+wynosić|dodaj\s+jeszcze|wyłącznie\s+w\s+aplikacji|w\s+aplikacji|first\s+order|pierwsze\s+zamówienie)') {" ((1) ? "`n" : "")
-    ps .= "                    $st = 'condition_not_met'" ((1) ? "`n" : "")
-    ps .= "                    $msg = ('Warunek sklepu: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
-    ps .= "                } elseif ($diff -match '(?i)(nie\s+aktywowano|sprawdź\s+poprawność|nieprawidłow|niepoprawn|wygasł|nieaktywny|nie\s+istnieje|nie\s+działa|nieważny|już\s+wykorzystany|limit\s+użyć|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|nie\s+rozpoznano|invalid|expired|not\s+valid|not\s+found|already\s+used|błędny\s+kod|nie\s+znaleziono|kod\s+nie\s+został)') {" ((1) ? "`n" : "")
-    ps .= "                    $st = 'invalid'" ((1) ? "`n" : "")
-    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))" ((1) ? "`n" : "")
-    ps .= "                }" ((1) ? "`n" : "")
-    ps .= "            }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "        Save-Res $c.idx $c.code $st $msg $sav $steps.ToArray()" ((1) ? "`n" : "")
-    ps .= "        if ($st -eq 'valid' -and $c.idx -lt $TotalCount) {" ((1) ? "`n" : "")
-    ps .= "            $remOk = [bool](Eval-JS $JsRemoveCpn)" ((1) ? "`n" : "")
-    ps .= "            if ($remOk) { Start-Sleep -Milliseconds 900 } else { $CartReady = $false }" ((1) ? "`n" : "")
-    ps .= "        }" ((1) ? "`n" : "")
-    ps .= "    }" ((1) ? "`n" : "")
-    ps .= "} finally {" ((1) ? "`n" : "")
-    ps .= "    try { $Ws.Dispose() } catch {}" ((1) ? "`n" : "")
-    ps .= "    try {" ((1) ? "`n" : "")
-    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }" ((1) ? "`n" : "")
-    ps .= "    } catch {}" ((1) ? "`n" : "")
-    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'ok'" ((1) ? "`n" : "")
-    ps .= "}" ((1) ? "`n" : "")
-    ps .= "" ((0) ? "`n" : "")
+    ps .= "$ErrorActionPreference = 'SilentlyContinue'`n"
+    ps .= "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12`n"
+    ps .= "$WorkDir = '__WORKDIR__'`n"
+    ps .= "$JobsPath = Join-Path $WorkDir 'jobs.json'`n"
+    ps .= "try { $Jobs = Get-Content -LiteralPath $JobsPath -Raw -Encoding UTF8 | ConvertFrom-Json } finally { try { Remove-Item -LiteralPath $JobsPath -Force -ErrorAction SilentlyContinue } catch {} }`n"
+    ps .= "$StopFlag = Join-Path $WorkDir 'stop.flag'`n"
+    ps .= "$ProfileDir = Join-Path $WorkDir 'profile'`n"
+    ps .= "New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null`n"
+    ps .= "`n"
+    ps .= "function Write-Atomic([string]$Path, [string]$Text) {`n"
+    ps .= "    $t = $Path + '.tmp'`n"
+    ps .= "    [System.IO.File]::WriteAllText($t, $Text, [System.Text.UTF8Encoding]::new($false))`n"
+    ps .= "    Move-Item -LiteralPath $t -Destination $Path -Force`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Set-Step([string]$Code, [int]$Idx, [int]$Total, [string]$Msg) {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'state.json') (@{code=$Code;idx=$Idx;total=$Total;step=$Msg} | ConvertTo-Json -Compress)`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Save-Res([int]$Idx, [string]$Code, [string]$Status, [string]$Msg, [string]$Sav, [string[]]$Steps) {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir ('res_' + $Idx + '.json')) (@{code=$Code;status=$Status;message=$Msg;savings=$Sav;steps=@($Steps)} | ConvertTo-Json -Compress)`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Invoke-AiJson([string]$SysPrompt, [string]$UserPrompt) {`n"
+    ps .= "    if (-not $Jobs.ai -or -not $Jobs.ai.enabled) { return $null }`n"
+    ps .= "    $prov = ([string]$Jobs.ai.provider).ToLower()`n"
+    ps .= "    $key = [string]$Jobs.ai.api_key`n"
+    ps .= "    $model = [string]$Jobs.ai.model`n"
+    ps .= "    $baseUrl = [string]$Jobs.ai.base_url`n"
+    ps .= "    if ($baseUrl -and $baseUrl -notmatch '^https://' -and -not ($prov -eq 'ollama' -and $baseUrl -match '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)')) { return $null }`n"
+    ps .= "    if ($prov -ne 'ollama' -and -not $key) { return $null }`n"
+    ps .= "    try {`n"
+    ps .= "        $rawText = ''`n"
+    ps .= "        if ($prov -eq 'gemini') {`n"
+    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'https://generativelanguage.googleapis.com/v1beta' }`n"
+    ps .= "            $url = $ep + '/models/' + [Uri]::EscapeDataString($model) + ':generateContent?key=' + [Uri]::EscapeDataString($key)`n"
+    ps .= "            $bodyObj = @{`n"
+    ps .= "                systemInstruction = @{ parts = @(@{ text = $SysPrompt }) }`n"
+    ps .= "                contents = @(@{ role = 'user'; parts = @(@{ text = $UserPrompt }) })`n"
+    ps .= "                generationConfig = @{ temperature = 0.05; maxOutputTokens = 1024; responseMimeType = 'application/json' }`n"
+    ps .= "            }`n"
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 10 -Compress))`n"
+    ps .= "            $resp = $null`n"
+    ps .= "            try {`n"
+    ps .= "                $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25`n"
+    ps .= "            } catch {`n"
+    ps .= "                $sc = 0`n"
+    ps .= "                try { $sc = [int]$_.Exception.Response.StatusCode } catch {}`n"
+    ps .= "                if ($sc -eq 404) {`n"
+    ps .= "                    try {`n"
+    ps .= "                        $mList = Invoke-RestMethod -Uri ($ep + '/models?pageSize=100&key=' + [Uri]::EscapeDataString($key)) -TimeoutSec 10`n"
+    ps .= "                        $cands = @()`n"
+    ps .= "                        foreach ($mo in @($mList.models)) {`n"
+    ps .= "                            $id = ([string]$mo.name) -replace '^models/', ''`n"
+    ps .= "                            $mth = @($mo.supportedGenerationMethods)`n"
+    ps .= "                            if ($id -and ($id -ne $model) -and ($mth -contains 'generateContent') -and ($id -match '^gemini') -and ($id -notmatch '(?i)(^gemini-(1\.|2\.0|2\.5)|preview|exp|beta|thinking|embedding|imagen|veo|tts|image|audio|aqa|robotics|computer-use|learnlm|deep-research|nano-banana|lyria|vision)')) {`n"
+    ps .= "                                $cands += $id`n"
+    ps .= "                            }`n"
+    ps .= "                        }`n"
+    ps .= "                        $scored = foreach ($cid in $cands) {`n"
+    ps .= "                            $cSc = 0`n"
+    ps .= "                            if ($cid -match 'gemini-(\d+)(?:\.(\d+))?') { $cSc += ([int]$Matches[1]) * 100 + $(if ($Matches[2]) { [int]$Matches[2] * 10 } else { 0 }) }`n"
+    ps .= "                            if ($cid -eq 'gemini-3.5-flash-lite') { $cSc += 65 } elseif ($cid -eq 'gemini-3.6-flash') { $cSc += 55 }`n"
+    ps .= "                            if ($cid -match '(?i)flash-lite') { $cSc += 40 } elseif ($cid -match '(?i)flash') { $cSc += 30 }`n"
+    ps .= "                            [PSCustomObject]@{ id = $cid; sc = $cSc }`n"
+    ps .= "                        }`n"
+    ps .= "                        $pickObj = $scored | Sort-Object sc -Descending | Select-Object -First 1`n"
+    ps .= "                        $pick = if ($pickObj) { [string]$pickObj.id } else { '' }`n"
+    ps .= "                        if ($pick) {`n"
+    ps .= "                            $Jobs.ai.model = $pick`n"
+    ps .= "                            $url2 = $ep + '/models/' + [Uri]::EscapeDataString($pick) + ':generateContent?key=' + [Uri]::EscapeDataString($key)`n"
+    ps .= "                            $resp = Invoke-RestMethod -Uri $url2 -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25`n"
+    ps .= "                        }`n"
+    ps .= "                    } catch {}`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "            if ($resp -and $resp.candidates -and $resp.candidates.Count -gt 0 -and $resp.candidates[0].content -and $resp.candidates[0].content.parts) {`n"
+    ps .= "                foreach ($pt in $resp.candidates[0].content.parts) {`n"
+    ps .= "                    if ($pt.text -and -not $pt.thought) { $rawText += [string]$pt.text }`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "        } elseif ($prov -eq 'ollama') {`n"
+    ps .= "            $ep = if ($baseUrl) { $baseUrl.TrimEnd('/') } else { 'http://127.0.0.1:11434' }`n"
+    ps .= "            $ep = $ep -replace '(?i)/api/(?:chat|tags)$', ''`n"
+    ps .= "            $url = $ep + '/api/chat'`n"
+    ps .= "            $bodyObj = @{`n"
+    ps .= "                model = $model`n"
+    ps .= "                stream = $false`n"
+    ps .= "                format = 'json'`n"
+    ps .= "                options = @{ temperature = 0.05; num_predict = 1024 }`n"
+    ps .= "                messages = @(`n"
+    ps .= "                    @{ role = 'system'; content = $SysPrompt },`n"
+    ps .= "                    @{ role = 'user'; content = $UserPrompt }`n"
+    ps .= "                )`n"
+    ps .= "            }`n"
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))`n"
+    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 30`n"
+    ps .= "            if ($resp -and $resp.message) { $rawText = [string]$resp.message.content }`n"
+    ps .= "        } else {`n"
+    ps .= "            $url = $baseUrl`n"
+    ps .= "            if (-not $url) {`n"
+    ps .= "                if ($prov -eq 'groq') { $url = 'https://api.groq.com/openai/v1/chat/completions' }`n"
+    ps .= "                elseif ($prov -eq 'openrouter') { $url = 'https://openrouter.ai/api/v1/chat/completions' }`n"
+    ps .= "                else { $url = 'https://api.openai.com/v1/chat/completions' }`n"
+    ps .= "            }`n"
+    ps .= "            $hdrs = @{ 'Authorization' = ('Bearer ' + $key); 'Cache-Control' = 'no-store' }`n"
+    ps .= "            if ($prov -eq 'openrouter') { $hdrs['HTTP-Referer'] = 'https://promocodesfinder.local'; $hdrs['X-Title'] = 'Promo Codes Finder' }`n"
+    ps .= "            $bodyObj = @{`n"
+    ps .= "                model = $model`n"
+    ps .= "                temperature = 0.05`n"
+    ps .= "                max_tokens = 1024`n"
+    ps .= "                messages = @(`n"
+    ps .= "                    @{ role = 'system'; content = $SysPrompt },`n"
+    ps .= "                    @{ role = 'user'; content = $UserPrompt }`n"
+    ps .= "                )`n"
+    ps .= "            }`n"
+    ps .= "            if ($prov -eq 'openai' -or $prov -eq 'groq') { $bodyObj['response_format'] = @{ type = 'json_object' } }`n"
+    ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))`n"
+    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers $hdrs -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 25`n"
+    ps .= "            if ($resp -and $resp.choices -and $resp.choices.Count -gt 0) { $rawText = [string]$resp.choices[0].message.content }`n"
+    ps .= "        }`n"
+    ps .= "        if (-not $rawText) { return $null }`n"
+    ps .= "        $clean = ($rawText -replace '(?is)<think>.*?</think>', '').Trim()`n"
+    ps .= "        if ($clean -match '(?s)``````(?:json)?\s*(.*?)\s*``````') { $clean = $Matches[1].Trim() }`n"
+    ps .= "        $sIdx = $clean.IndexOf('{')`n"
+    ps .= "        $eIdx = $clean.LastIndexOf('}')`n"
+    ps .= "        if ($sIdx -ge 0 -and $eIdx -gt $sIdx) { $clean = $clean.Substring($sIdx, $eIdx - $sIdx + 1) }`n"
+    ps .= "        return ($clean | ConvertFrom-Json)`n"
+    ps .= "    } catch {}`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)`n"
+    ps .= "$Listener.Start()`n"
+    ps .= "$Port = $Listener.LocalEndpoint.Port`n"
+    ps .= "$Listener.Stop()`n"
+    ps .= "`n"
+    ps .= "$q = [char]34`n"
+    ps .= "$argParts = @(`n"
+    ps .= "    '--remote-debugging-port=' + $Port,`n"
+    ps .= "    '--user-data-dir=' + $q + $ProfileDir + $q,`n"
+    ps .= "    '--window-size=1280,720',`n"
+    ps .= "    '--lang=pl-PL',`n"
+    ps .= "    '--no-first-run',`n"
+    ps .= "    '--no-default-browser-check',`n"
+    ps .= "    '--disable-popup-blocking',`n"
+    ps .= "    '--disable-blink-features=AutomationControlled'`n"
+    ps .= ")`n"
+    ps .= "if (-not $Jobs.visible) { $argParts += '--headless=new' }`n"
+    ps .= "$argParts += 'about:blank'`n"
+    ps .= "$argStr = $argParts -join ' '`n"
+    ps .= "`n"
+    ps .= "$BrowserProc = Start-Process -FilePath $Jobs.browser -ArgumentList $argStr -PassThru`n"
+    ps .= "`n"
+    ps .= "$WsUrl = ''`n"
+    ps .= "for ($w = 0; $w -lt 60; $w++) {`n"
+    ps .= "    if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "    Start-Sleep -Milliseconds 250`n"
+    ps .= "    try {`n"
+    ps .= "        $tabs = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/json/list') -TimeoutSec 2`n"
+    ps .= "        $pg = $tabs | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1`n"
+    ps .= "        if ($pg) { $WsUrl = $pg.webSocketDebuggerUrl; break }`n"
+    ps .= "    } catch {}`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "if (-not $WsUrl) {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'err:Nie udalo sie polaczyc z przegladarka (CDP)'`n"
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}`n"
+    ps .= "    exit 1`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$Ws = [System.Net.WebSockets.ClientWebSocket]::new()`n"
+    ps .= "try {`n"
+    ps .= "    $Ws.ConnectAsync([Uri]$WsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()`n"
+    ps .= "} catch {`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') ('err:Blad polaczenia WebSocket CDP: ' + $_.Exception.Message)`n"
+    ps .= "    try { if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null } } catch {}`n"
+    ps .= "    exit 1`n"
+    ps .= "}`n"
+    ps .= "$script:CmdId = 0`n"
+    ps .= "`n"
+    ps .= "function Send-CDP([string]$Method, [hashtable]$Params = @{}, [int]$TimeoutMs = 15000) {`n"
+    ps .= "    if ($Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return $null }`n"
+    ps .= "    $script:CmdId++`n"
+    ps .= "    $id = $script:CmdId`n"
+    ps .= "    $payload = (@{id=$id; method=$Method; params=$Params} | ConvertTo-Json -Depth 10 -Compress)`n"
+    ps .= "    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)`n"
+    ps .= "    $cts = [System.Threading.CancellationTokenSource]::new($TimeoutMs)`n"
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()`n"
+    ps .= "    try {`n"
+    ps .= "        $Ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()`n"
+    ps .= "        $buf = New-Object byte[] 65536`n"
+    ps .= "        while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {`n"
+    ps .= "            $ms = New-Object System.IO.MemoryStream`n"
+    ps .= "            do {`n"
+    ps .= "                $r = $Ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $cts.Token).GetAwaiter().GetResult()`n"
+    ps .= "                if ($r.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { $ms.Dispose(); return $null }`n"
+    ps .= "                if ($r.Count -gt 0) { $ms.Write($buf, 0, $r.Count) }`n"
+    ps .= "            } while (-not $r.EndOfMessage)`n"
+    ps .= "            $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())`n"
+    ps .= "            $ms.Dispose()`n"
+    ps .= "            try {`n"
+    ps .= "                $obj = $txt | ConvertFrom-Json`n"
+    ps .= "                if ($obj.id -eq $id) { return $obj.result }`n"
+    ps .= "            } catch {}`n"
+    ps .= "        }`n"
+    ps .= "    } catch {} finally { $cts.Dispose() }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Eval-JS([string]$Expr) {`n"
+    ps .= "    $r = Send-CDP 'Runtime.evaluate' @{ expression = $Expr; returnByValue = $true; awaitPromise = $true }`n"
+    ps .= "    if ($r -and $r.result) { return $r.result.value }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Wait-PageReady([int]$MaxMs = 7500) {`n"
+    ps .= "    $sw = [System.Diagnostics.Stopwatch]::StartNew()`n"
+    ps .= "    Start-Sleep -Milliseconds 650`n"
+    ps .= "    while ($sw.ElapsedMilliseconds -lt $MaxMs) {`n"
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "        $rs = [string](Eval-JS 'document.readyState')`n"
+    ps .= "        $bl = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')`n"
+    ps .= "        if ($rs -eq 'complete' -and $bl -gt 80) {`n"
+    ps .= "            Start-Sleep -Milliseconds 450`n"
+    ps .= "            return`n"
+    ps .= "        }`n"
+    ps .= "        Start-Sleep -Milliseconds 300`n"
+    ps .= "    }`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Snap-Screen() {`n"
+    ps .= "    try {`n"
+    ps .= "        $r = Send-CDP 'Page.captureScreenshot' @{ format='jpeg'; quality=58 } 8000`n"
+    ps .= "        if ($r -and $r.data) {`n"
+    ps .= "            $tmp = Join-Path $WorkDir 'preview.jpg.tmp'`n"
+    ps .= "            $dst = Join-Path $WorkDir 'preview.jpg'`n"
+    ps .= "            [System.IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String($r.data))`n"
+    ps .= "            Move-Item -LiteralPath $tmp -Destination $dst -Force`n"
+    ps .= "        }`n"
+    ps .= "    } catch {}`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Convert-PriceNum([string]$Raw) {`n"
+    ps .= "    $s = $Raw -replace '[\s\u00a0\u202f\u2009]', ''`n"
+    ps .= "    if ($s.Contains(',') -and $s.Contains('.')) {`n"
+    ps .= "        if ($s.LastIndexOf(',') -gt $s.LastIndexOf('.')) { $s = $s.Replace('.', '').Replace(',', '.') } else { $s = $s.Replace(',', '') }`n"
+    ps .= "    } elseif ($s.Contains(',')) {`n"
+    ps .= "        $parts = $s.Split(',')`n"
+    ps .= "        if ($parts[$parts.Length - 1].Length -le 2) { $s = ($parts[0..($parts.Length - 2)] -join '') + '.' + $parts[$parts.Length - 1] } else { $s = ($parts -join '') }`n"
+    ps .= "    }`n"
+    ps .= "    return [double]::Parse($s, [System.Globalization.CultureInfo]::InvariantCulture)`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Norm-Cur([string]$RawCur) {`n"
+    ps .= "    $u = $RawCur.Trim().ToUpper().Replace('ZŁ','PLN')`n"
+    ps .= "    if ($u -eq '€') { return 'EUR' }`n"
+    ps .= "    if ($u -eq '$') { return 'USD' }`n"
+    ps .= "    if ($u -eq '£') { return 'GBP' }`n"
+    ps .= "    return $u`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "function Parse-Total([string]$Txt) {`n"
+    ps .= "    if (-not $Txt) { return $null }`n"
+    ps .= "    $cleanLines = @()`n"
+    ps .= "    foreach ($ln in ($Txt -split '\r?\n')) {`n"
+    ps .= "        if ($ln -match '(?i)(raty|rata\s|miesięczn|rrso|/\s*mies|cashback|punkt)' -and $ln -notmatch '(?i)(do\s+zapłaty|łącznie|razem|suma|total|podsumowanie)') { continue }`n"
+    ps .= "        $cleanLines += $ln`n"
+    ps .= "    }`n"
+    ps .= "    $cleanTxt = $cleanLines -join [Environment]::NewLine`n"
+    ps .= "    $numPat = '(\d{1,3}(?:[\s\u00a0\u202f.,]\d{3})*(?:[.,]\d{2})?|\d{1,6}(?:[.,]\d{2})?)'`n"
+    ps .= "    $curPat = '(zł|pln|eur|€|\$|usd|gbp|£)'`n"
+    ps .= "    $bridge = '(?:\s*(?:\([^)]{1,35}\)|brutto|w\s+tym\s+vat|z\s+vat|z\s+dostaw[ąa]|incl\.?\s*vat))*\s*[:\-]?\s*'`n"
+    ps .= "    $tiers = @(`n"
+    ps .= "        '(?:do\s+zapłaty|kwota\s+do\s+zapłaty|razem\s+do\s+zapłaty|łącznie\s+do\s+zapłaty|wartość\s+całkowita|cena\s+całkowita|kwota\s+całkowita|ceny?\s+zawieraj[ąa]\s+podatek\s+vat|order\s+total|grand\s+total|estimated\s+total|total\s+to\s+pay)',`n"
+    ps .= "        '(?:łącznie|razem|suma\s+zamówienia|wartość\s+koszyka|wartość\s+zamówienia|podsumowanie|suma|total|subtotal)',`n"
+    ps .= "        '(?:wartość\s+produktów|cena\s+produktów|produkty\s+razem)'`n"
+    ps .= "    )`n"
+    ps .= "    foreach ($lbl in $tiers) {`n"
+    ps .= "        $hits = @()`n"
+    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $numPat + '\s*' + $curPat + '(?![A-Za-z])')) {`n"
+    ps .= "            try {`n"
+    ps .= "                $v = Convert-PriceNum $m.Groups[1].Value`n"
+    ps .= "                $c = $m.Groups[2].Value.ToUpper().Replace('ZŁ','zł')`n"
+    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }`n"
+    ps .= "            } catch {}`n"
+    ps .= "        }`n"
+    ps .= "        foreach ($m in [regex]::Matches($cleanTxt, '(?i)\b' + $lbl + $bridge + $curPat + '\s*' + $numPat)) {`n"
+    ps .= "            try {`n"
+    ps .= "                $v = Convert-PriceNum $m.Groups[2].Value`n"
+    ps .= "                $c = $m.Groups[1].Value.ToUpper().Replace('ZŁ','zł')`n"
+    ps .= "                if ($v -ge 0.5 -and $v -le 100000) { $hits += [PSCustomObject]@{ idx=$m.Index; val=$v; cur=$c; curIso=(Norm-Cur $c) } }`n"
+    ps .= "            } catch {}`n"
+    ps .= "        }`n"
+    ps .= "        if ($hits.Count -gt 0) {`n"
+    ps .= "            $best = $hits | Sort-Object idx | Select-Object -Last 1`n"
+    ps .= "            return @{ val=$best.val; cur=$best.cur; curIso=$best.curIso }`n"
+    ps .= "        }`n"
+    ps .= "    }`n"
+    ps .= "    return $null`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "Send-CDP 'Page.addScriptToEvaluateOnNewDocument' @{ source = 'Object.defineProperty(navigator,`"webdriver`",{get:()=>undefined});window.chrome=window.chrome||{runtime:{}};Object.defineProperty(navigator,`"languages`",{get:()=>[`"pl-PL`",`"pl`",`"en-US`",`"en`"]});' } | Out-Null`n"
+    ps .= "if (-not $Jobs.visible) {`n"
+    ps .= "    $uaStr = ''`n"
+    ps .= "    try {`n"
+    ps .= "        $bVer = Send-CDP 'Browser.getVersion' @{} 4000`n"
+    ps .= "        if ($bVer -and $bVer.userAgent) { $uaStr = ([string]$bVer.userAgent) -replace 'HeadlessChrome/', 'Chrome/' }`n"
+    ps .= "    } catch {}`n"
+    ps .= "    if ($uaStr) {`n"
+    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = $uaStr; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null`n"
+    ps .= "    } else {`n"
+    ps .= "        Send-CDP 'Network.setUserAgentOverride' @{ userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'; acceptLanguage = 'pl-PL,pl;q=0.9,en-US;q=0.8' } | Out-Null`n"
+    ps .= "    }`n"
+    ps .= "}`n"
+    ps .= "`n"
+    ps .= "$JsHelpers = @'`n"
+    ps .= "function pcfAllRoots(){`n"
+    ps .= "  var roots=[document], seen=new Set([document]);`n"
+    ps .= "  function walk(r){`n"
+    ps .= "    var els=[]; try{ els=r.querySelectorAll(`"*`"); }catch(e){}`n"
+    ps .= "    for(var el of els){`n"
+    ps .= "      if(el.shadowRoot && !seen.has(el.shadowRoot)){ seen.add(el.shadowRoot); roots.push(el.shadowRoot); walk(el.shadowRoot); }`n"
+    ps .= "      if(el.tagName===`"IFRAME`"){`n"
+    ps .= "        try{`n"
+    ps .= "          var idoc=el.contentDocument;`n"
+    ps .= "          if(idoc && !seen.has(idoc)){ seen.add(idoc); roots.push(idoc); walk(idoc); }`n"
+    ps .= "        }catch(e){}`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  walk(document);`n"
+    ps .= "  return roots;`n"
+    ps .= "}`n"
+    ps .= "function pcfQAll(sel){`n"
+    ps .= "  var out=[];`n"
+    ps .= "  for(var r of pcfAllRoots()){`n"
+    ps .= "    try{ for(var el of r.querySelectorAll(sel)) out.push(el); }catch(e){}`n"
+    ps .= "  }`n"
+    ps .= "  return out;`n"
+    ps .= "}`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsCookies = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var words=[`"akceptuję wszystkie`",`"akceptuję wszystko`",`"akceptuj wszystkie`",`"akceptuj wszystko`",`"zaakceptuj wszystkie`",`"zaakceptuj wszystko`",`"zaakceptuj zgody`",`"akceptuj zgody`",`"akceptuję zgody`",`"zaakceptuj i zamknij`",`"akceptuj i zamknij`",`"akceptuję pliki`",`"akceptuj i przejdź`",`"akceptuję i przechodzę`",`"wyrażam zgodę`",`"zgadzam si`",`"accept all`",`"allow all`",`"i agree`",`"w porządku`",`"ok, rozumiem`",`"przejdź do serwisu`"];`n"
+    ps .= "  var exact=[`"zgoda`",`"akceptuję`",`"akceptuj`",`"zaakceptuj`",`"allow`",`"accept`",`"ok`"];`n"
+    ps .= "  var direct=pcfQAll(`"#onetrust-accept-btn-handler,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,[data-testid*=uc-accept-all i],[data-testid*=cookie-accept i],[data-testid*=accept-all i],[data-testid*=consent-accept i],[id*=accept-cookies i],[data-qa*=cookie-accept i],[data-testid*=rodo-accept i]`");`n"
+    ps .= "  for(var o of direct){ var r=o.getBoundingClientRect(); if(r.width>15&&r.height>12){ try{o.click(); return true;}catch(e){} } }`n"
+    ps .= "  var dlgBtns=pcfQAll(`"[role=dialog] button,[aria-modal=true] button,[class*=cookie i] button,[id*=cookie i] button,[class*=consent i] button,[id*=consent i] button,[class*=rodo i] button,[id*=rodo i] button,[class*=gdpr i] button,[class*=privacy i] button`");`n"
+    ps .= "  for(var db of dlgBtns){`n"
+    ps .= "    var dr=db.getBoundingClientRect(); if(dr.width<20||dr.height<15) continue;`n"
+    ps .= "    var dt=(db.innerText||db.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(!dt||dt.length>60) continue;`n"
+    ps .= "    if(exact.includes(dt)||words.some(w=>dt.includes(w))){ try{db.click(); return true;}catch(e){} }`n"
+    ps .= "  }`n"
+    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){`n"
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<20||r.height<15) continue;`n"
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(!t||t.length>60) continue;`n"
+    ps .= "    if(words.some(w=>t.includes(w))||(t===`"zgoda`"&&r.width>60&&r.height>28)){ try{b.click(); return true;}catch(e){} }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsCaptcha = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2200):`"`")).toLowerCase();`n"
+    ps .= "  return /(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jeste|nie jeste.*robotem|potwierdź,? że jesteś człowiekiem|sprawdzamy przeglądarkę|hcaptcha|recaptcha|access denied|datadome|perimeterx|cloudflare)/.test(t);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsFindProd = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var bad=/(login|register|konto|cart|koszyk|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$)/i;`n"
+    ps .= "  var good=/(\/p\/|\/produkt|\/product|\/item|\/oferta|\/t\/|\.html|\d{4,})/i;`n"
+    ps .= "  var as=Array.from(document.querySelectorAll(`"a[href]`"));`n"
+    ps .= "  for(var a of as){`n"
+    ps .= "    var r=a.getBoundingClientRect(); if(r.width<60||r.height<40) continue;`n"
+    ps .= "    var h=a.getAttribute(`"href`")||`"`"; if(!h||h.startsWith(`"#`")||h.startsWith(`"javascript:`")||bad.test(h)) continue;`n"
+    ps .= "    if(a.querySelector(`"img`")&&(good.test(h)||r.height>=130)) return a.href;`n"
+    ps .= "  }`n"
+    ps .= "  for(var a of as){`n"
+    ps .= "    var h=a.getAttribute(`"href`")||`"`";`n"
+    ps .= "    if(h&&good.test(h)&&!bad.test(h)) return a.href;`n"
+    ps .= "  }`n"
+    ps .= "  return `"`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsAddCart = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  for(var s of pcfQAll(`"select[name*=size i],select[name*=rozmiar i],select[id*=size i],select[name*=variant i]`")){`n"
+    ps .= "    if(s.options&&s.options.length>1){`n"
+    ps .= "      for(var oi=1;oi<s.options.length;oi++){`n"
+    ps .= "        if(!s.options[oi].disabled){ s.selectedIndex=oi; s.dispatchEvent(new Event(`"change`",{bubbles:true})); break; }`n"
+    ps .= "      }`n"
+    ps .= "      break;`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  var szCands=pcfQAll(`"[class*=size i] button:not([disabled]),[class*=rozmiar i] button:not([disabled]),[data-testid*=size i] button:not([disabled]),label[for*=size i],input[name*=size i]:not([disabled])`");`n"
+    ps .= "  for(var sz of szCands){`n"
+    ps .= "    var st=((sz.innerText||sz.getAttribute(`"aria-label`")||`"`").toLowerCase());`n"
+    ps .= "    if(/(guide|tabela|chart|jak dobra|poradnik|info)/.test(st)) continue;`n"
+    ps .= "    var sr=sz.getBoundingClientRect();`n"
+    ps .= "    if(sr.width>14&&sr.height>14&&sz.getAttribute(`"aria-disabled`")!==`"true`"){ try{sz.click(); break;}catch(e){} }`n"
+    ps .= "  }`n"
+    ps .= "  var skipCartNav=/(przejdź|zobacz|idź|twój|pokaż|otwórz|go to|view|open|show|usuń|wyczyść)/i;`n"
+    ps .= "  var words=[`"dodaj do koszyka`",`"włóż do koszyka`",`"wrzuć do koszyka`",`"dodaj do torby`",`"add to cart`",`"add to bag`",`"add to basket`",`"add to trolley`"];`n"
+    ps .= "  for(var b of pcfQAll(`"button,input[type=submit],[role=button],[data-testid*=add-to-cart i],[data-testid*=add-to-bag i],[data-qa*=add-to-cart i]`")){`n"
+    ps .= "    if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;`n"
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<30||r.height<18) continue;`n"
+    ps .= "    var t=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim());`n"
+    ps .= "    if(!t||skipCartNav.test(t)) continue;`n"
+    ps .= "    if(words.some(w=>t.includes(w))||t===`"do koszyka`"){ b.scrollIntoView({block:`"center`",behavior:`"instant`"}); b.click(); return true; }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsGoCart = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var exactWords=[`"przejdź do koszyka`",`"zobacz koszyk`",`"pokaż koszyk`",`"otwórz koszyk`",`"idź do koszyka`",`"do koszyka`",`"koszyk`",`"view cart`",`"view bag`",`"show cart`",`"show bag`",`"go to cart`",`"go to bag`",`"checkout`"];`n"
+    ps .= "  for(var e of pcfQAll(`"a[href],button,[role=button]`")){`n"
+    ps .= "    var r=e.getBoundingClientRect(); if(r.width<16||r.height<16) continue;`n"
+    ps .= "    var h=(e.getAttribute(`"href`")||`"`").toLowerCase();`n"
+    ps .= "    var hp=h.split(`"?`")[0].split(`"#`")[0].replace(/\/+$/,`"`");`n"
+    ps .= "    var t=(e.innerText||`"`").toLowerCase().trim();`n"
+    ps .= "    if(t.includes(`"dodaj do koszyka`")||t.includes(`"wrzuć do koszyka`")||t.includes(`"włóż do koszyka`")||t.includes(`"add to cart`")) continue;`n"
+    ps .= "    var tn=t.replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(tn.includes(`"przejdź do koszyka`")||tn.includes(`"zobacz koszyk`")||tn.includes(`"pokaż koszyk`")||tn.includes(`"otwórz koszyk`")||tn.includes(`"idź do koszyka`")||tn.includes(`"view cart`")||tn.includes(`"view bag`")||tn.includes(`"show cart`")||tn.includes(`"show bag`")||exactWords.includes(tn)||hp.endsWith(`"/koszyk`")||hp.endsWith(`"/cart`")||hp.endsWith(`"/basket`")||hp.endsWith(`"/bag`")){`n"
+    ps .= "      e.click(); return true;`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsIsCartEmpty = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var t=(document.body?document.body.innerText:`"`").toLowerCase();`n"
+    ps .= "  return /(twój koszyk jest pusty|koszyk jest pusty|brak produktów w koszyku|your cart is empty|your bag is empty|shopping bag is empty)/.test(t);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsIncQty = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  for(var b of pcfQAll(`"button`")){`n"
+    ps .= "    if(b.disabled) continue;`n"
+    ps .= "    var r=b.getBoundingClientRect(); if(r.width<10||r.height<10) continue;`n"
+    ps .= "    var t=(b.innerText||`"`").trim();`n"
+    ps .= "    var al=(b.getAttribute(`"aria-label`")||`"`").toLowerCase();`n"
+    ps .= "    if(t===`"+`"||al.includes(`"zwiększ`")||al.includes(`"increase`")||al.includes(`"plus`")){ b.click(); return true; }`n"
+    ps .= "  }`n"
+    ps .= "  for(var sel of pcfQAll(`"select`")){`n"
+    ps .= "    if(sel.disabled||!sel.options||sel.options.length<2) continue;`n"
+    ps .= "    var r=sel.getBoundingClientRect(); if(r.width<24||r.height<18) continue;`n"
+    ps .= "    var meta=((sel.name||`"`")+`" `"+(sel.id||`"`")+`" `"+(sel.getAttribute(`"aria-label`")||`"`")).toLowerCase();`n"
+    ps .= "    var allNum=true;`n"
+    ps .= "    for(var i=0;i<Math.min(sel.options.length,5);i++){`n"
+    ps .= "      if(!/^\d{1,2}(\s*szt\.?|\s*pcs\.?)?$/i.test((sel.options[i].text||sel.options[i].value||`"`").trim())){ allNum=false; break; }`n"
+    ps .= "    }`n"
+    ps .= "    if(allNum||meta.includes(`"qty`")||meta.includes(`"quant`")||meta.includes(`"ilosc`")||meta.includes(`"ilość`")||meta.includes(`"count`")){`n"
+    ps .= "      if(sel.selectedIndex+1<sel.options.length){`n"
+    ps .= "        sel.selectedIndex=sel.selectedIndex+1;`n"
+    ps .= "        sel.dispatchEvent(new Event(`"input`",{bubbles:true}));`n"
+    ps .= "        sel.dispatchEvent(new Event(`"change`",{bubbles:true}));`n"
+    ps .= "        return true;`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsRemoveCpn = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var words=[`"usuń kod`",`"usuń rabat`",`"usuń kupon`",`"remove code`",`"remove coupon`",`"remove promo`",`"remove discount`"];`n"
+    ps .= "  for(var b of pcfQAll(`"button,a,[role=button]`")){`n"
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();`n"
+    ps .= "    if(words.some(w=>t.includes(w))){ b.click(); return true; }`n"
+    ps .= "  }`n"
+    ps .= "  for(var b of pcfQAll(`"[class*=coupon i] button,[class*=promo i] button,[class*=discount i] button,[class*=voucher i] button,[class*=rabat i] button,[class*=kod i] button,[class*=chip i] button,[data-testid*=coupon i] button,[data-testid*=promo i] button`")){`n"
+    ps .= "    var t=(b.innerText||b.getAttribute(`"aria-label`")||b.getAttribute(`"title`")||`"`").toLowerCase().trim();`n"
+    ps .= "    if(t===`"×`"||t===`"x`"||t.includes(`"usuń`")||t.includes(`"usun`")||t.includes(`"remove`")||t.includes(`"delete`")||t.includes(`"clear`")||t.includes(`"wyczyść`")){ b.click(); return true; }`n"
+    ps .= "  }`n"
+    ps .= "  for(var el of pcfQAll(`"div,li,tr,section,p,span`")){`n"
+    ps .= "    var tx=(el.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(tx.length>140||!/(uwzględnion\w+\s+(kupon|kod|rabat)|zastosowan\w+\s+(kod|kupon)|aktywny\s+kod|applied\s+(coupon|code))/.test(tx)) continue;`n"
+    ps .= "    var row=el;`n"
+    ps .= "    for(var l=0;l<2&&row;l++){`n"
+    ps .= "      for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){`n"
+    ps .= "        var rt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").toLowerCase().trim();`n"
+    ps .= "        if(rt===`"usuń`"||rt===`"usun`"||rt===`"remove`"||rt===`"×`"||rt===`"x`"){ rb.click(); return true; }`n"
+    ps .= "      }`n"
+    ps .= "      row=row.parentElement;`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsSearchFocus = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=znajdź i],input[placeholder*=search i],input[aria-label*=szuk i],input[aria-label*=search i],input[data-testid*=search i]`").find(el=>{`n"
+    ps .= "    if(el.disabled||el.readOnly) return false;`n"
+    ps .= "    var r=el.getBoundingClientRect();`n"
+    ps .= "    return r.width>40&&r.height>14;`n"
+    ps .= "  });`n"
+    ps .= "  if(!s) return false;`n"
+    ps .= "  s.scrollIntoView({block:`"center`",behavior:`"instant`"});`n"
+    ps .= "  s.click();`n"
+    ps .= "  s.focus();`n"
+    ps .= "  try{ s.select(); }catch(e){}`n"
+    ps .= "  return true;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsSearchSubmit = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var s=document.activeElement;`n"
+    ps .= "  if(!s||s.tagName!==`"INPUT`"){`n"
+    ps .= "    s=pcfQAll(`"input[type=search],input[name*=search i],input[name*=query i],input[name=q],input[placeholder*=szuk i],input[placeholder*=search i]`").find(el=>{var r=el.getBoundingClientRect(); return r.width>40&&r.height>14;});`n"
+    ps .= "  }`n"
+    ps .= "  if(!s) return false;`n"
+    ps .= "  var cur=s.parentElement;`n"
+    ps .= "  for(var lvl=0; lvl<3 && cur; lvl++){`n"
+    ps .= "    for(var b of cur.querySelectorAll(`"button[type=submit],button[aria-label*=szuk i],button[aria-label*=search i],button[data-testid*=search i]`")){`n"
+    ps .= "      if(b.disabled) continue;`n"
+    ps .= "      var br=b.getBoundingClientRect();`n"
+    ps .= "      if(br.width>14&&br.height>14){ b.click(); return true; }`n"
+    ps .= "    }`n"
+    ps .= "    cur=cur.parentElement;`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsFindInpCore = @'`n"
+    ps .= "  var excl=/(postal|zip|poczt|sms|otp|2fa|pin|verify|weryf|blik|cvv|cvc|card|karta|email|mail|pass|hasl|phone|tel|search|szukaj|szukasz|login|user|nip|regon)/i;`n"
+    ps .= "  var sels=`"input[name=reductions],input[name=discount_name],input[name=coupon_code],input#coupon_code,input[name*=promocode i],input[name*=rebate i],input[name*=discount_code i],.wc-block-components-totals-coupon__input input,input[name*=coupon i],input[name*=promo i],input[name*=voucher i],input[name*=discount i],input[name*=rabat i],input[name*=kod i],input[id*=coupon i],input[id*=promo i],input[id*=voucher i],input[id*=discount i],input[id*=rabat i],input[id*=kod i],input[placeholder*=kod i],input[placeholder*=kupon i],input[placeholder*=rabat i],input[placeholder*=promo i],input[placeholder*=coupon i],input[placeholder*=voucher i],input[placeholder*=discount i],input[aria-label*=kod i],input[aria-label*=kupon i],input[aria-label*=promo i],input[aria-label*=coupon i],input[aria-label*=discount i],input[data-testid*=coupon i],input[data-testid*=promo i],input[data-testid*=voucher i],input[data-testid*=code i],input[placeholder*=bon i],input[placeholder*=zniżk i],input[name=code],input[id=code]`";`n"
+    ps .= "  function pcfFindCouponInput(){`n"
+    ps .= "    for(var el of pcfQAll(sels)){`n"
+    ps .= "      if(el.disabled||el.readOnly) continue;`n"
+    ps .= "      var tp=(el.type||`"text`").toLowerCase();`n"
+    ps .= "      if(tp===`"hidden`"||tp===`"checkbox`"||tp===`"radio`"||tp===`"submit`"||tp===`"button`"||tp===`"email`"||tp===`"password`"||tp===`"tel`") continue;`n"
+    ps .= "      var meta=((el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));`n"
+    ps .= "      if(excl.test(meta)) continue;`n"
+    ps .= "      var r=el.getBoundingClientRect();`n"
+    ps .= "      if(r.width>35&&r.height>14) return el;`n"
+    ps .= "    }`n"
+    ps .= "    return null;`n"
+    ps .= "  }`n"
+    ps .= "  function pcfClickApplyFor(inp){`n"
+    ps .= "    var bad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|kasa|do\s+kasy|przejdź\s+dalej|kontynuuj|checkout|place\s+order|pay\s+now|buy\s+now|do\s+koszyka|to\s+cart|to\s+bag|usuń|usun|wyczyść|remove|delete|cancel|anuluj)/i;`n"
+    ps .= "    var good=/(?:^|[\s.,:;!?()\[\]-])(zastosuj|aktywuj|użyj|uzyj|dodaj|zatwierdź|zatwierdz|sprawdź|sprawdz|ok|apply|redeem|przelicz)(?:$|[\s.,:;!?()\[\]-])/i;`n"
+    ps .= "    function tryClickBtns(list){`n"
+    ps .= "      for(var b of list){`n"
+    ps .= "        if(b.disabled||b.getAttribute(`"aria-disabled`")===`"true`") continue;`n"
+    ps .= "        var r=b.getBoundingClientRect(); if(r.width<16||r.height<14) continue;`n"
+    ps .= "        var l=((b.innerText||b.value||b.getAttribute(`"aria-label`")||`"`").trim());`n"
+    ps .= "        if(!l||l.length>35||bad.test(l)) continue;`n"
+    ps .= "        if(good.test(l)){ b.click(); return true; }`n"
+    ps .= "      }`n"
+    ps .= "      return false;`n"
+    ps .= "    }`n"
+    ps .= "    var cur=inp.parentElement;`n"
+    ps .= "    for(var lvl=0; lvl<4 && cur; lvl++){`n"
+    ps .= "      if(tryClickBtns(cur.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;`n"
+    ps .= "      cur=cur.parentElement;`n"
+    ps .= "    }`n"
+    ps .= "    if(inp.form && tryClickBtns(inp.form.querySelectorAll(`"button,input[type=submit],[role=button]`"))) return true;`n"
+    ps .= "    var goodSubmit=/^(?:→|>|»|\+|✓|ok)?$/i;`n"
+    ps .= "    var fScope=inp.form||inp.parentElement;`n"
+    ps .= "    if(fScope){`n"
+    ps .= "      for(var sb of fScope.querySelectorAll(`"button[type=submit],input[type=submit]`")){`n"
+    ps .= "        if(sb.disabled||sb.getAttribute(`"aria-disabled`")===`"true`") continue;`n"
+    ps .= "        var sr=sb.getBoundingClientRect(); if(sr.width<16||sr.height<14) continue;`n"
+    ps .= "        var sl=(sb.innerText||sb.value||sb.getAttribute(`"aria-label`")||`"`").trim();`n"
+    ps .= "        if(bad.test(sl)) continue;`n"
+    ps .= "        if(goodSubmit.test(sl)||good.test(sl)){ sb.click(); return true; }`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "    var ir=inp.getBoundingClientRect();`n"
+    ps .= "    var near=pcfQAll(`"button,input[type=submit]`").filter(b=>{`n"
+    ps .= "      var br=b.getBoundingClientRect();`n"
+    ps .= "      return Math.abs(br.top-ir.top)<110 && Math.abs(br.left-ir.right)<260;`n"
+    ps .= "    });`n"
+    ps .= "    return tryClickBtns(near);`n"
+    ps .= "  }`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsExpandCoupon = '(function(){' + $JsHelpers + $JsFindInpCore + @'`n"
+    ps .= "  if(pcfFindCouponInput()) return `"HAS_INPUT`";`n"
+    ps .= "  var tw=[`"kody i kupony`",`"kod i kupon`",`"mam kod`",`"masz kod`",`"posiadam kod`",`"kod rabatowy`",`"kod promocyjny`",`"kod zniżkowy`",`"kody rabatowe`",`"dodaj kod`",`"dodaj kupon`",`"wpisz kod`",`"wprowadź kod`",`"użyj kodu`",`"użyj kuponu`",`"aktywuj kod`",`"kupon rabatowy`",`"bon rabatowy`",`"kody rabatowe i karty`",`"promo code`",`"discount code`",`"coupon code`",`"add promo`",`"add coupon`",`"have a promo`",`"have a code`",`"enter promo`",`"enter code`",`"voucher code`"];`n"
+    ps .= "  var payNo=/(zamów|zamow|zapłać|zaplac|kupuj|płatno|platno|dostaw|delivery|checkout|place order|pay now|kasa|premium)/i;`n"
+    ps .= "  var addBtnRe=/^(dodaj|wpisz|użyj|rozwiń|aktywuj|add|apply|enter|\+)$/i;`n"
+    ps .= "  var allBtns=pcfQAll(`"button,summary,[role=button],a,span[role=button],div[tabindex],input[type=checkbox],label`");`n"
+    ps .= "  for(var t of allBtns){`n"
+    ps .= "    if(t.disabled) continue;`n"
+    ps .= "    var r=t.getBoundingClientRect(); if(r.width<14||r.height<12) continue;`n"
+    ps .= "    var tx=(t.innerText||t.getAttribute(`"aria-label`")||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(!tx||tx.length>80||payNo.test(tx)) continue;`n"
+    ps .= "    if(tw.some(w=>tx.includes(w))){`n"
+    ps .= "      if(t.tagName===`"BUTTON`"||t.tagName===`"SUMMARY`"||t.getAttribute(`"role`")===`"button`"||t.tagName===`"A`"||t.type===`"checkbox`"){`n"
+    ps .= "        try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}`n"
+    ps .= "      }`n"
+    ps .= "      var p=t.parentElement;`n"
+    ps .= "      for(var lvl=0; lvl<3 && p; lvl++){`n"
+    ps .= "        for(var ab of p.querySelectorAll(`"button,a,[role=button]`")){`n"
+    ps .= "          if(ab===t||ab.disabled) continue;`n"
+    ps .= "          var abr=ab.getBoundingClientRect(); if(abr.width<14||abr.height<12) continue;`n"
+    ps .= "          var abt=(ab.innerText||ab.getAttribute(`"aria-label`")||`"`").trim();`n"
+    ps .= "          if(abt&&!payNo.test(abt)&&addBtnRe.test(abt)){`n"
+    ps .= "            try{ ab.scrollIntoView({block:`"center`",behavior:`"instant`"}); ab.click(); return `"EXPANDED`"; }catch(e){}`n"
+    ps .= "          }`n"
+    ps .= "        }`n"
+    ps .= "        p=p.parentElement;`n"
+    ps .= "      }`n"
+    ps .= "      try{ t.scrollIntoView({block:`"center`",behavior:`"instant`"}); t.click(); return `"EXPANDED`"; }catch(e){}`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  for(var h of pcfQAll(`"div,span,p,h2,h3,h4`")){`n"
+    ps .= "    var ht=(h.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(!ht||ht.length>42||payNo.test(ht)) continue;`n"
+    ps .= "    if(h.children.length>2) continue;`n"
+    ps .= "    if(/^(kody i kupony|kod rabatowy|kod promocyjny|kupon rabatowy|masz kod.*|posiadam kod.*|kody rabatowe.*)$/i.test(ht)){`n"
+    ps .= "      var row=h.parentElement;`n"
+    ps .= "      for(var rl=0; rl<3 && row; rl++){`n"
+    ps .= "        for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){`n"
+    ps .= "          if(rb.disabled) continue;`n"
+    ps .= "          var rbr=rb.getBoundingClientRect(); if(rbr.width<14||rbr.height<12) continue;`n"
+    ps .= "          var rbt=(rb.innerText||rb.getAttribute(`"aria-label`")||`"`").trim();`n"
+    ps .= "          if(rbt&&!payNo.test(rbt)&&addBtnRe.test(rbt)){`n"
+    ps .= "            try{ rb.scrollIntoView({block:`"center`",behavior:`"instant`"}); rb.click(); return `"EXPANDED`"; }catch(e){}`n"
+    ps .= "          }`n"
+    ps .= "        }`n"
+    ps .= "        row=row.parentElement;`n"
+    ps .= "      }`n"
+    ps .= "      try{ h.scrollIntoView({block:`"center`",behavior:`"instant`"}); h.click(); return `"EXPANDED`"; }catch(e){}`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  return `"NO_TOGGLE`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsPrepCouponInput = '(function(){' + $JsHelpers + $JsFindInpCore + @'`n"
+    ps .= "  var inp=pcfFindCouponInput();`n"
+    ps .= "  if(!inp) return `"NO_INPUT`";`n"
+    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});`n"
+    ps .= "  inp.click();`n"
+    ps .= "  inp.focus();`n"
+    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(`"`"); }catch(e){}`n"
+    ps .= "  try{ inp.select(); }catch(e){}`n"
+    ps .= "  return `"READY:`" + (inp.value||`"`").length;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsVerifyCouponVal = '(function(){' + $JsHelpers + $JsFindInpCore + @'`n"
+    ps .= "  var inp=pcfFindCouponInput();`n"
+    ps .= "  if(!inp) return `"NO_INPUT`";`n"
+    ps .= "  return inp.value||`"`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsApplyTpl = '(function(){' + $JsHelpers + $JsFindInpCore + @'`n"
+    ps .= "  var inp=pcfFindCouponInput();`n"
+    ps .= "  if(!inp) return `"NO_INPUT`";`n"
+    ps .= "  inp.scrollIntoView({block:`"center`",behavior:`"instant`"});`n"
+    ps .= "  inp.focus();`n"
+    ps .= "  var prev=inp.value;`n"
+    ps .= "  var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;`n"
+    ps .= "  set.call(inp,`"__CODE__`");`n"
+    ps .= "  try{ if(inp._valueTracker) inp._valueTracker.setValue(prev); }catch(e){}`n"
+    ps .= "  inp.dispatchEvent(new Event(`"input`",{bubbles:true}));`n"
+    ps .= "  inp.dispatchEvent(new Event(`"change`",{bubbles:true}));`n"
+    ps .= "  inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));`n"
+    ps .= "  if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }`n"
+    ps .= "  if(!pcfClickApplyFor(inp)){`n"
+    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keydown`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));`n"
+    ps .= "    inp.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"Enter`",code:`"Enter`",keyCode:13,bubbles:true}));`n"
+    ps .= "  }`n"
+    ps .= "  return `"APPLIED`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsClickApplyOnly = '(function(){' + $JsHelpers + $JsFindInpCore + @'`n"
+    ps .= "  var inp=pcfFindCouponInput();`n"
+    ps .= "  if(!inp) return false;`n"
+    ps .= "  return pcfClickApplyFor(inp);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsDumpInteractive = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;`n"
+    ps .= "  var items=[], idx=0;`n"
+    ps .= "  for(var el of pcfQAll(`"input,button,summary,label,[role=button],div[tabindex],span[role=button]`")){`n"
+    ps .= "    if(el.disabled) continue;`n"
+    ps .= "    var tp=(el.type||`"`").toLowerCase();`n"
+    ps .= "    if(tp===`"hidden`"||tp===`"password`"||tp===`"email`") continue;`n"
+    ps .= "    var r=el.getBoundingClientRect();`n"
+    ps .= "    if(r.width<14||r.height<12) continue;`n"
+    ps .= "    var tx=(el.innerText||el.value||`"`").replace(/\s+/g,`" `").trim().slice(0,65);`n"
+    ps .= "    var meta=(tx+`" `"+(el.name||`"`")+`" `"+(el.id||`"`")+`" `"+(el.placeholder||`"`")+`" `"+(el.getAttribute(`"aria-label`")||`"`"));`n"
+    ps .= "    if(payBad.test(meta)) continue;`n"
+    ps .= "    if(!tx && el.tagName!==`"INPUT`") continue;`n"
+    ps .= "    el.setAttribute(`"data-pcf-idx`", String(idx));`n"
+    ps .= "    items.push({i:idx, tag:el.tagName.toLowerCase(), t:tp, txt:tx, ph:(el.placeholder||`"`").slice(0,50), nm:(el.name||`"`").slice(0,35), id:(el.id||`"`").slice(0,35), al:(el.getAttribute(`"aria-label`")||`"`").slice(0,50)});`n"
+    ps .= "    idx++;`n"
+    ps .= "    if(items.length>=70) break;`n"
+    ps .= "  }`n"
+    ps .= "  return JSON.stringify(items);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsAiClickIdxTpl = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var payBad=/(zamów|zamow|zapłać|zaplac|kupuj|kup\s+teraz|płatno|platno|do\s+kasy|place\s+order|pay\s+now|buy\s+now|blik|przelewy24|payu|paypal|google\s+pay|apple\s+pay)/i;`n"
+    ps .= "  for(var el of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){`n"
+    ps .= "    var l=(el.innerText||el.value||el.getAttribute(`"aria-label`")||`"`");`n"
+    ps .= "    if(payBad.test(l)) return false;`n"
+    ps .= "    el.scrollIntoView({block:`"center`",behavior:`"instant`"});`n"
+    ps .= "    el.click();`n"
+    ps .= "    return true;`n"
+    ps .= "  }`n"
+    ps .= "  return false;`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsAiFillIdxTpl = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  for(var inp of pcfQAll(`"[data-pcf-idx=\`"__IDX__\`"]`")){`n"
+    ps .= "    if(inp.tagName!==`"INPUT`") return `"NO_INPUT`";`n"
+    ps .= "    inp.scrollIntoView({block:`"center`",behavior:`"instant`"});`n"
+    ps .= "    inp.focus();`n"
+    ps .= "    var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,`"value`").set;`n"
+    ps .= "    set.call(inp,`"`");`n"
+    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));`n"
+    ps .= "    set.call(inp,`"__CODE__`");`n"
+    ps .= "    inp.dispatchEvent(new Event(`"input`",{bubbles:true}));`n"
+    ps .= "    inp.dispatchEvent(new Event(`"change`",{bubbles:true}));`n"
+    ps .= "    if(inp.value!==`"__CODE__`"){ try{inp.select();}catch(e){} return `"NEED_NATIVE_TYPE`"; }`n"
+    ps .= "    return `"FILLED`";`n"
+    ps .= "  }`n"
+    ps .= "  return `"NO_INPUT`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$JsAlerts = '(function(){' + $JsHelpers + @'`n"
+    ps .= "  var out=[];`n"
+    ps .= "  for(var el of pcfQAll(`"[role=alert],[aria-live],[class*=alert i],[class*=warning i],[class*=feedback i],[class*=invalid i],[class*=error i],[class*=notice i],[class*=message i],[class*=msg i],[class*=discount i],[class*=coupon i],[class*=voucher i],[class*=rabat i],[class*=toast i],[data-testid*=toast i],[data-testid*=alert i]`")){`n"
+    ps .= "    var r=el.getBoundingClientRect(); if(r.width<10||r.height<8) continue;`n"
+    ps .= "    var tx=(el.innerText||`"`").replace(/\s+/g,`" `").trim();`n"
+    ps .= "    if(tx.length>=4&&tx.length<=220&&out.indexOf(tx)===-1) out.push(tx);`n"
+    ps .= "    if(out.length>=12) break;`n"
+    ps .= "  }`n"
+    ps .= "  return out.join(`" | `");`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "`n"
+    ps .= "$CouponList = @($Jobs.coupons)`n"
+    ps .= "$TotalCount = $CouponList.Count`n"
+    ps .= "$ProdKey = ''`n"
+    ps .= "$CartReady = $false`n"
+    ps .= "$CartBaseUrl = ''`n"
+    ps .= "$EmptyStrikes = 0`n"
+    ps .= "$BlankBlocked = $false`n"
+    ps .= "try {`n"
+    ps .= "    foreach ($c in $CouponList) {`n"
+    ps .= "        if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "        $steps = New-Object System.Collections.Generic.List[string]`n"
+    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Analiza warunków dla ' + $c.code + '...')`n"
+    ps .= "        if ($c.requires_app) { $steps.Add('Uwaga: kod oznaczony jako do aplikacji mobilnej') }`n"
+    ps .= "        $myProdKey = ([string]$c.category).Trim().ToLower() + '|' + ([string]$c.keyword).Trim().ToLower()`n"
+    ps .= "`n"
+    ps .= "        if ($BlankBlocked) {`n"
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę lub blokadę botów — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()`n"
+    ps .= "            continue`n"
+    ps .= "        }`n"
+    ps .= "        if ($EmptyStrikes -ge 2 -and -not $CartReady) {`n"
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie udało się automatycznie dodać produktu do koszyka — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()`n"
+    ps .= "            continue`n"
+    ps .= "        }`n"
+    ps .= "        if (-not $CartReady -or ($ProdKey -ne $myProdKey -and $myProdKey -ne '|')) {`n"
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Otwieranie sklepu ' + $Jobs.store_url + '...')`n"
+    ps .= "            Send-CDP 'Page.navigate' @{ url = $Jobs.store_url } | Out-Null`n"
+    ps .= "            Wait-PageReady 7500`n"
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }`n"
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
+    ps .= "            Snap-Screen`n"
+    ps .= "            $steps.Add('Otwarto ' + $Jobs.store_url)`n"
+    ps .= "            $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')`n"
+    ps .= "            if ($homeLen -lt 20 -and -not (Eval-JS $JsCaptcha)) {`n"
+    ps .= "                Start-Sleep -Milliseconds 1800`n"
+    ps .= "                $homeLen = [int](Eval-JS 'document.body?document.body.innerText.trim().length:0')`n"
+    ps .= "                if ($homeLen -lt 20) {`n"
+    ps .= "                    $BlankBlocked = $true`n"
+    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Sklep zwrócił pustą stronę (możliwa blokada botów) — spróbuj w trybie widocznej przeglądarki.' '' $steps.ToArray()`n"
+    ps .= "                    continue`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "`n"
+    ps .= "            if (Eval-JS $JsCaptcha) {`n"
+    ps .= "                if ($Jobs.visible) {`n"
+    ps .= "                    Set-Step $c.code $c.idx $TotalCount 'Wykryto CAPTCHA — rozwiąż w oknie przeglądarki (25s)...'`n"
+    ps .= "                    for ($cw = 0; $cw -lt 17; $cw++) {`n"
+    ps .= "                        if (Test-Path -LiteralPath $StopFlag) { break }`n"
+    ps .= "                        Start-Sleep -Milliseconds 1500`n"
+    ps .= "                        if (-not (Eval-JS $JsCaptcha)) { break }`n"
+    ps .= "                    }`n"
+    ps .= "                }`n"
+    ps .= "                if (Eval-JS $JsCaptcha) {`n"
+    ps .= "                    Snap-Screen`n"
+    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Strona zablokowana przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()`n"
+    ps .= "                    continue`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "`n"
+    ps .= "            $kw = if ($c.keyword) { $c.keyword } else { $c.category }`n"
+    ps .= "            if ($kw) {`n"
+    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Wyszukiwanie w sklepie: ' + $kw)`n"
+    ps .= "                $focusedSearch = [bool](Eval-JS $JsSearchFocus)`n"
+    ps .= "                if ($focusedSearch) {`n"
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null`n"
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null`n"
+    ps .= "                    Send-CDP 'Input.insertText' @{ text = $kw } | Out-Null`n"
+    ps .= "                    Start-Sleep -Milliseconds 250`n"
+    ps .= "                    $subOk = [bool](Eval-JS $JsSearchSubmit)`n"
+    ps .= "                    if (-not $subOk) {`n"
+    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null`n"
+    ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null`n"
+    ps .= "                    }`n"
+    ps .= "                    $steps.Add('Wyszukano w sklepie: ' + $kw)`n"
+    ps .= "                    Wait-PageReady 6500`n"
+    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
+    ps .= "                    Snap-Screen`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "`n"
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Dodawanie produktu do koszyka...')`n"
+    ps .= "            $added = Eval-JS $JsAddCart`n"
+    ps .= "            if (-not $added) {`n"
+    ps .= "                Start-Sleep -Milliseconds 350`n"
+    ps .= "                $added = Eval-JS $JsAddCart`n"
+    ps .= "            }`n"
+    ps .= "            if (-not $added) {`n"
+    ps .= "                $prodUrl = Eval-JS $JsFindProd`n"
+    ps .= "                if ($prodUrl) {`n"
+    ps .= "                    Send-CDP 'Page.navigate' @{ url = $prodUrl } | Out-Null`n"
+    ps .= "                    Wait-PageReady 6500`n"
+    ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 500 }`n"
+    ps .= "                    $steps.Add('Otwarto stronę produktu')`n"
+    ps .= "                    $added = Eval-JS $JsAddCart`n"
+    ps .= "                    if (-not $added) { Start-Sleep -Milliseconds 500; $added = Eval-JS $JsAddCart }`n"
+    ps .= "                    Snap-Screen`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "            if ($added) { $steps.Add('Dodano produkt do koszyka'); Start-Sleep -Milliseconds 1600 }`n"
+    ps .= "`n"
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Przejście do koszyka...')`n"
+    ps .= "            if (Eval-JS $JsGoCart) {`n"
+    ps .= "                Wait-PageReady 6000`n"
+    ps .= "                $steps.Add('Przejście do koszyka')`n"
+    ps .= "            } else {`n"
+    ps .= "                $base = $Jobs.store_url.TrimEnd('/')`n"
+    ps .= "                $cartPaths = if ($base -match '(?i)\.pl($|/)') { @('/koszyk', '/cart', '/checkout/cart', '/checkout', '/zamowienie') } else { @('/cart', '/bag', '/checkout/cart', '/checkout', '/basket') }`n"
+    ps .= "                $openedCart = $false`n"
+    ps .= "                foreach ($cp in $cartPaths) {`n"
+    ps .= "                    Send-CDP 'Page.navigate' @{ url = ($base + $cp) } | Out-Null`n"
+    ps .= "                    Wait-PageReady 5500`n"
+    ps .= "                    $curUrl = [string](Eval-JS 'location.href')`n"
+    ps .= "                    $curTxtChk = [string](Eval-JS 'document.body?document.body.innerText.slice(0,1500):`"`"')`n"
+    ps .= "                    if ($curTxtChk.Trim().Length -gt 120 -and ($curUrl -notmatch '(?i)(404|not-found|error)') -and ($curTxtChk -notmatch '(?i)(ta strona już nie istnieje|nie znaleziono strony|page not found|błąd 404)')) {`n"
+    ps .= "                        $steps.Add('Otwarto koszyk (' + $cp + ')')`n"
+    ps .= "                        $openedCart = $true`n"
+    ps .= "                        break`n"
+    ps .= "                    }`n"
+    ps .= "                }`n"
+    ps .= "                if (-not $openedCart) { $steps.Add('Próba otwarcia koszyka') }`n"
+    ps .= "            }`n"
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 600 }`n"
+    ps .= "            for ($sp = 0; $sp -lt 10; $sp++) {`n"
+    ps .= "                $spReady = [bool](Eval-JS 'Boolean(document.body && document.body.innerText.trim().length > 260 && document.querySelectorAll(`"button,a,input`").length > 8 && !/^(?:ładowanie|loading)/i.test(document.body.innerText.trim()))')`n"
+    ps .= "                if ($spReady) { break }`n"
+    ps .= "                Start-Sleep -Milliseconds 500`n"
+    ps .= "            }`n"
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
+    ps .= "            Snap-Screen`n"
+    ps .= "            if (Eval-JS $JsCaptcha) {`n"
+    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk zablokowany przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()`n"
+    ps .= "                continue`n"
+    ps .= "            }`n"
+    ps .= "            if (Eval-JS $JsIsCartEmpty) {`n"
+    ps .= "                $EmptyStrikes++`n"
+    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk sklepu pozostał pusty (nie udało się automatycznie dodać produktu — np. wymagany wybór wariantu).' '' $steps.ToArray()`n"
+    ps .= "                continue`n"
+    ps .= "            }`n"
+    ps .= "            $ProdKey = $myProdKey`n"
+    ps .= "            $CartReady = $true`n"
+    ps .= "            $CartBaseUrl = [string](Eval-JS 'location.href')`n"
+    ps .= "        } else {`n"
+    ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
+    ps .= "        }`n"
+    ps .= "`n"
+    ps .= "        if ($c.min_items -gt 1) {`n"
+    ps .= "            for ($qIdx = 1; $qIdx -lt $c.min_items; $qIdx++) {`n"
+    ps .= "                if (Eval-JS $JsIncQty) { Start-Sleep -Milliseconds 900 }`n"
+    ps .= "            }`n"
+    ps .= "            $steps.Add('Zwiększono liczbę sztuk do min. ' + $c.min_items)`n"
+    ps .= "        }`n"
+    ps .= "        if ($c.min_spend -gt 0) {`n"
+    ps .= "            $bt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')`n"
+    ps .= "            $pt = Parse-Total $bt`n"
+    ps .= "            if ($pt -and $pt.val -lt $c.min_spend) {`n"
+    ps .= "                for ($k = 0; $k -lt 5; $k++) {`n"
+    ps .= "                    if (-not (Eval-JS $JsIncQty)) { break }`n"
+    ps .= "                    Start-Sleep -Milliseconds 1000`n"
+    ps .= "                    $nt = Parse-Total ([string](Eval-JS 'document.body?document.body.innerText:`"`"'))`n"
+    ps .= "                    if ($nt -and $nt.val -ge $c.min_spend) {`n"
+    ps .= "                        $steps.Add('Osiągnięto min. kwotę (' + $nt.val + ' ' + $nt.cur + ')')`n"
+    ps .= "                        break`n"
+    ps .= "                    }`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "`n"
+    ps .= "        Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Testowanie kodu ' + $c.code + ' w koszyku...')`n"
+    ps .= "        $expState = [string](Eval-JS $JsExpandCoupon)`n"
+    ps .= "        if ($expState -eq 'NO_TOGGLE') {`n"
+    ps .= "            for ($nw = 0; $nw -lt 6; $nw++) {`n"
+    ps .= "                Start-Sleep -Milliseconds 500`n"
+    ps .= "                $expState = [string](Eval-JS $JsExpandCoupon)`n"
+    ps .= "                if ($expState -ne 'NO_TOGGLE') { break }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "        if ($expState -eq 'EXPANDED') {`n"
+    ps .= "            for ($ew = 0; $ew -lt 6; $ew++) {`n"
+    ps .= "                Start-Sleep -Milliseconds 250`n"
+    ps .= "                if ([string](Eval-JS $JsPrepCouponInput) -ne 'NO_INPUT') { break }`n"
+    ps .= "                if ($ew -eq 2) { Eval-JS $JsExpandCoupon | Out-Null }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "`n"
+    ps .= "        $beforeTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')`n"
+    ps .= "        $beforeTot = Parse-Total $beforeTxt`n"
+    ps .= "        $beforeAlerts = [string](Eval-JS $JsAlerts)`n"
+    ps .= "`n"
+    ps .= "        $codeJs = $c.code.Replace('\','\\').Replace('`"','\`"').Replace(`"``r`",'').Replace(`"``n`",'').Replace([string][char]0x2028,'').Replace([string][char]0x2029,'')`n"
+    ps .= "        $prepState = [string](Eval-JS $JsPrepCouponInput)`n"
+    ps .= "        $appState = 'NO_INPUT'`n"
+    ps .= "        if ($prepState -like 'READY:*') {`n"
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null`n"
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'a'; code = 'KeyA'; modifiers = 2; windowsVirtualKeyCode = 65 } | Out-Null`n"
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null`n"
+    ps .= "            Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null`n"
+    ps .= "            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null`n"
+    ps .= "            Start-Sleep -Milliseconds 150`n"
+    ps .= "            Eval-JS '(function(){var a=document.activeElement;if(a&&a.tagName===`"INPUT`"){a.dispatchEvent(new Event(`"input`",{bubbles:true}));a.dispatchEvent(new Event(`"change`",{bubbles:true}));a.dispatchEvent(new KeyboardEvent(`"keyup`",{key:`"a`",bubbles:true}));}})()' | Out-Null`n"
+    ps .= "            Start-Sleep -Milliseconds 200`n"
+    ps .= "            $typedVal = [string](Eval-JS $JsVerifyCouponVal)`n"
+    ps .= "            if ($typedVal -ne $c.code) {`n"
+    ps .= "                $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))`n"
+    ps .= "            } else {`n"
+    ps .= "                $clickedNative = Eval-JS $JsClickApplyOnly`n"
+    ps .= "                if (-not $clickedNative) {`n"
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null`n"
+    ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null`n"
+    ps .= "                }`n"
+    ps .= "                $appState = 'APPLIED'`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "`n"
+    ps .= "        # AI DOM FALLBACK: gdy standardowe selektory nie znalazły pola kodu w koszyku`n"
+    ps .= "        if ($appState -ne 'APPLIED' -and $Jobs.ai -and $Jobs.ai.enabled -and -not (Test-Path -LiteralPath $StopFlag)) {`n"
+    ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI analizuje strukturę koszyka...')`n"
+    ps .= "            $domDump = [string](Eval-JS $JsDumpInteractive)`n"
+    ps .= "            if ($domDump -and $domDump.Length -gt 10) {`n"
+    ps .= "                $aiSys = 'Jesteś asystentem DOM dla koszyka sklepu. Z podanej listy elementów wybierz indeksy (pole i) wyłącznie dla pola kodu rabatowego. NIGDY nie wybieraj przycisków płatności, zamówienia, logowania, wyszukiwarki ani kodu pocztowego. Zwróć wyłącznie JSON: {`"toggle_idx`":-1,`"input_idx`":-1,`"apply_idx`":-1}.'`n"
+    ps .= "                $aiUi = Invoke-AiJson $aiSys ('Elementy DOM koszyka: ' + $domDump)`n"
+    ps .= "                if ($aiUi) {`n"
+    ps .= "                    $tIdx = if ($null -ne $aiUi.toggle_idx) { [int]$aiUi.toggle_idx } else { -1 }`n"
+    ps .= "                    $iIdx = if ($null -ne $aiUi.input_idx) { [int]$aiUi.input_idx } else { -1 }`n"
+    ps .= "                    $aIdx = if ($null -ne $aiUi.apply_idx) { [int]$aiUi.apply_idx } else { -1 }`n"
+    ps .= "                    if ($tIdx -ge 0 -and $iIdx -lt 0) {`n"
+    ps .= "                        if (Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$tIdx))) {`n"
+    ps .= "                            Start-Sleep -Milliseconds 650`n"
+    ps .= "                            $steps.Add('AI rozwinęło sekcję kodu rabatowego')`n"
+    ps .= "                            $appState = [string](Eval-JS ($JsApplyTpl.Replace('__CODE__', $codeJs)))`n"
+    ps .= "                        }`n"
+    ps .= "                    }`n"
+    ps .= "                    if ($appState -ne 'APPLIED' -and $iIdx -ge 0) {`n"
+    ps .= "                        $fillRes = [string](Eval-JS ($JsAiFillIdxTpl.Replace('__IDX__', [string]$iIdx).Replace('__CODE__', $codeJs)))`n"
+    ps .= "                        if ($fillRes -eq 'NEED_NATIVE_TYPE') {`n"
+    ps .= "                            Send-CDP 'Input.insertText' @{ text = $c.code } | Out-Null`n"
+    ps .= "                            Start-Sleep -Milliseconds 250`n"
+    ps .= "                            $fillRes = 'FILLED'`n"
+    ps .= "                        }`n"
+    ps .= "                        if ($fillRes -eq 'FILLED') {`n"
+    ps .= "                            $didAiApply = $false`n"
+    ps .= "                            if ($aIdx -ge 0) { $didAiApply = [bool](Eval-JS ($JsAiClickIdxTpl.Replace('__IDX__', [string]$aIdx))) }`n"
+    ps .= "                            if (-not $didAiApply) {`n"
+    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13; text = [string][char]13 } | Out-Null`n"
+    ps .= "                                Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null`n"
+    ps .= "                            }`n"
+    ps .= "                            $steps.Add('AI zlokalizowało pole kodu i zastosowało ' + $c.code)`n"
+    ps .= "                            $appState = 'APPLIED'`n"
+    ps .= "                        }`n"
+    ps .= "                    }`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "`n"
+    ps .= "        if ($appState -ne 'APPLIED') {`n"
+    ps .= "            Snap-Screen`n"
+    ps .= "            Save-Res $c.idx $c.code 'manual_needed' 'Nie znaleziono pola na kod rabatowy w koszyku (sklep może wymagać logowania lub przejścia do kasy).' '' $steps.ToArray()`n"
+    ps .= "            continue`n"
+    ps .= "        }`n"
+    ps .= "        $steps.Add('Wpisano kod ' + $c.code + ' w koszyku')`n"
+    ps .= "`n"
+    ps .= "        $afterTxt = ''`n"
+    ps .= "        $afterTot = $null`n"
+    ps .= "        $capturedAlerts = ''`n"
+    ps .= "        for ($poll = 0; $poll -lt 16; $poll++) {`n"
+    ps .= "            Start-Sleep -Milliseconds 500`n"
+    ps .= "            $curAlerts = [string](Eval-JS $JsAlerts)`n"
+    ps .= "            if ($curAlerts -and $curAlerts -ne $beforeAlerts) { $capturedAlerts = $curAlerts }`n"
+    ps .= "            $curTxt = [string](Eval-JS 'document.body?document.body.innerText:`"`"')`n"
+    ps .= "            $curTot = Parse-Total $curTxt`n"
+    ps .= "            $afterTxt = $curTxt`n"
+    ps .= "            $afterTot = $curTot`n"
+    ps .= "            if ($beforeTot -and $curTot -and ($beforeTot.curIso -eq $curTot.curIso) -and $curTot.val -lt ($beforeTot.val - 0.01)) { break }`n"
+    ps .= "            if ($poll -ge 3 -and $capturedAlerts -and ($capturedAlerts -notmatch '(?i)(ładowan|przeliczan|sprawdzan|loading|applying|please\s+wait)')) { break }`n"
+    ps .= "        }`n"
+    ps .= "        Snap-Screen`n"
+    ps .= "`n"
+    ps .= "        $bSet = @{}`n"
+    ps .= "        foreach ($ln in ($beforeTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s) { $bSet[$s] = $true } }`n"
+    ps .= "        $newLines = @()`n"
+    ps .= "        foreach ($ln in ($afterTxt -split '\r?\n')) { $s = $ln.Trim(); if ($s -and -not $bSet.ContainsKey($s)) { $newLines += $s } }`n"
+    ps .= "        $diff = (($newLines | Select-Object -First 18) -join ' | ')`n"
+    ps .= "        if ($capturedAlerts) { $diff = ($capturedAlerts + ' | ' + $diff).Trim(' |') }`n"
+    ps .= "`n"
+    ps .= "        $st = 'invalid'`n"
+    ps .= "        $msg = 'Kod nie obniżył kwoty koszyka ani nie wyświetlił potwierdzenia rabatu.'`n"
+    ps .= "        $sav = ''`n"
+    ps .= "        if ($beforeTot -and $afterTot -and ($beforeTot.curIso -eq $afterTot.curIso) -and $afterTot.val -lt ($beforeTot.val - 0.01)) {`n"
+    ps .= "            $sv = $beforeTot.val - $afterTot.val`n"
+    ps .= "            $pc = [Math]::Round(($sv / $beforeTot.val) * 100)`n"
+    ps .= "            $cur = if ($afterTot.cur) { $afterTot.cur } else { $beforeTot.cur }`n"
+    ps .= "            $st = 'valid'`n"
+    ps .= "            $sav = ('-' + [string]::Format('{0:F2}', $sv) + ' ' + $cur + ' (-' + $pc + '%)')`n"
+    ps .= "            $msg = ('DZIAŁA! Cena spadła z ' + [string]::Format('{0:F2}', $beforeTot.val) + ' ' + $cur + ' do ' + [string]::Format('{0:F2}', $afterTot.val) + ' ' + $cur + '.')`n"
+    ps .= "        } else {`n"
+    ps .= "            $aiJudged = $false`n"
+    ps .= "            if ($Jobs.ai -and $Jobs.ai.enabled -and $diff.Length -ge 4 -and -not (Test-Path -LiteralPath $StopFlag)) {`n"
+    ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] AI ocenia odpowiedź koszyka...')`n"
+    ps .= "                $bTotStr = if ($beforeTot) { ([string]$beforeTot.val + ' ' + $beforeTot.cur) } else { 'brak' }`n"
+    ps .= "                $aTotStr = if ($afterTot) { ([string]$afterTot.val + ' ' + $afterTot.cur) } else { 'brak' }`n"
+    ps .= "                $aiSysV = 'Oceniaj wynik wpisania kodu rabatowego w koszyku sklepu. Zwróć wyłącznie JSON: {`"status`":`"valid`"|`"invalid`"|`"condition_not_met`"|`"manual_needed`",`"savings`":`"krótki rabat lub pusty string`",`"message`":`"1 konkretne zdanie po polsku`"}. Ustaw valid TYLKO gdy sklep jednoznacznie potwierdził naliczenie rabatu, darmowej dostawy lub gratisu. Gdy brakuje kwoty minimalnej, logowania, aplikacji lub kategorii -> condition_not_met. Gdy kod odrzucony lub brak zmiany -> invalid.'`n"
+    ps .= "                $aiUserV = ('Kod: ' + $c.code + `"``nSuma przed: `" + $bTotStr + `"``nSuma po: `" + $aTotStr + `"``nNowe komunikaty sklepu: `" + $diff.Substring(0, [Math]::Min(1400, $diff.Length)))`n"
+    ps .= "                $vObj = Invoke-AiJson $aiSysV $aiUserV`n"
+    ps .= "                if ($vObj -and $vObj.status -and @('valid','invalid','condition_not_met','manual_needed') -contains ([string]$vObj.status)) {`n"
+    ps .= "                    $st = [string]$vObj.status`n"
+    ps .= "                    if ($vObj.message) { $msg = [string]$vObj.message }`n"
+    ps .= "                    if ($vObj.savings) { $sav = [string]$vObj.savings }`n"
+    ps .= "                    $steps.Add('AI oceniło komunikat koszyka (' + $st + ')')`n"
+    ps .= "                    $aiJudged = $true`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "            if (-not $aiJudged) {`n"
+    ps .= "                if ($diff -match '(?i)(nie\s+rozpoznano\s+(?:tego\s+)?kodu|nie\s+aktywowano\s+kodu|sprawdź\s+poprawność\s+kodu|kod\s+(?:jest\s+)?(?:nieprawidłow|niepoprawn|nieaktywny|nieważny|wygasł)|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|błędny\s+kod|kod\s+nie\s+istnieje|kod\s+nie\s+działa|został\s+już\s+wykorzystany|limit\s+użyć\s+(?:został\s+)?wyczerpany|(?:invalid|expired|not\s+valid|not\s+found|already\s+used)\s*(?:promo|coupon|voucher|discount)?\s*code|kod\s+nie\s+został\s+(?:zastosowany|aktywowany|znaleziony))') {`n"
+    ps .= "                    $st = 'invalid'`n"
+    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))`n"
+    ps .= "                } elseif ($diff -match '(?i)(uwzględnion\w+\s+(?:kupon|kod|rabat)[^|]{0,60}|kupon\s+uwzględniony[^|]{0,60}|kod\s+(?:rabatowy\s+|promocyjny\s+)?(?:został\s+)?(?:zastosowany|aktywowany|dodany|przyjęty)|rabat\s+(?:został\s+)?(?:naliczony|dodany)|rabat\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|zniżka\s*:\s*-\s*\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|kod\s+aktywny|twój\s+rabat|obniżono\s+cenę|zaoszczędzisz(?:\s+na\s+zamówieniu)?\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędzasz\s+\d+[.,]?\d*\s*(?:zł|pln|eur|€|\$|usd|gbp|£)?|oszczędność\s*:\s*\d+|(?:coupon|promo|voucher|discount)\s*(?:code\s+)?(?:applied|accepted|added|activated)|you\s+saved)' -and $diff -notmatch '(?i)(nie\s+rozpoznano|nie\s+aktywowano|nie\s+został|nieprawidłow|wygasł|invalid|expired|not\s+valid)') {`n"
+    ps .= "                    $hitTxt = $Matches[0].Trim()`n"
+    ps .= "                    $st = 'valid'`n"
+    ps .= "                    $sav = 'Kod zastosowany'`n"
+    ps .= "                    if ($diff -match '(?i)(-\s*\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {`n"
+    ps .= "                        $sav = ($Matches[1] -replace '\s+',' ')`n"
+    ps .= "                    } elseif ($diff -match '(?i)(?:zaoszczędzisz(?:\s+na\s+zamówieniu)?|oszczędzasz)\s+(\d{1,4}(?:[.,]\d{2})?\s*(?:zł|pln|eur|€|\$|usd|gbp|£))') {`n"
+    ps .= "                        $sav = ('-' + ($Matches[1] -replace '\s+',' '))`n"
+    ps .= "                    }`n"
+    ps .= "                    $msg = ('DZIAŁA! Sklep potwierdził kod: ' + $hitTxt + $(if ($sav -ne 'Kod zastosowany') { ' (' + $sav + ')' } else { '' }))`n"
+    ps .= "                } elseif ($diff -match '(?i)(minimaln\w+\s+(?:wartoś|kwot|zamówien)|minimum\s+(?:spend|order|amount)|brak\s+produktów\s+objętych|nie\s+obejmuje|wykluczon|nie\s+spełnia\s+warunk|nie\s+łączy\s+się|nie\s+dotyczy|tylko\s+dla|zaloguj\s+się|wymagane\s+logowan|log\s+in|sign\s+in|musi\s+wynosić|dodaj\s+jeszcze|wyłącznie\s+w\s+aplikacji|w\s+aplikacji|first\s+order|pierwsze\s+zamówienie)') {`n"
+    ps .= "                    $st = 'condition_not_met'`n"
+    ps .= "                    $msg = ('Warunek sklepu: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))`n"
+    ps .= "                } elseif ($diff -match '(?i)(nie\s+aktywowano|sprawdź\s+poprawność|nieprawidłow|niepoprawn|wygasł|nieaktywny|nie\s+istnieje|nie\s+działa|nieważny|już\s+wykorzystany|limit\s+użyć|brak\s+takiego\s+kodu|nie\s+ma\s+takiego\s+kodu|nie\s+rozpoznano|invalid|expired|not\s+valid|not\s+found|already\s+used|błędny\s+kod|nie\s+znaleziono|kod\s+nie\s+został)') {`n"
+    ps .= "                    $st = 'invalid'`n"
+    ps .= "                    $msg = ('Sklep odrzucił kod: ' + $diff.Substring(0, [Math]::Min(160, $diff.Length)))`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "        }`n"
+    ps .= "        Save-Res $c.idx $c.code $st $msg $sav $steps.ToArray()`n"
+    ps .= "        if ($st -eq 'valid' -and $c.idx -lt $TotalCount) {`n"
+    ps .= "            $remOk = [bool](Eval-JS $JsRemoveCpn)`n"
+    ps .= "            if ($remOk) { Start-Sleep -Milliseconds 900 } else { $CartReady = $false }`n"
+    ps .= "        }`n"
+    ps .= "    }`n"
+    ps .= "} finally {`n"
+    ps .= "    try { $Ws.Dispose() } catch {}`n"
+    ps .= "    try {`n"
+    ps .= "        if ($BrowserProc -and -not $BrowserProc.HasExited) { & taskkill.exe /F /T /PID $BrowserProc.Id 2>$null | Out-Null }`n"
+    ps .= "    } catch {}`n"
+    ps .= "    Write-Atomic (Join-Path $WorkDir 'done.flag') 'ok'`n"
+    ps .= "}`n"
+    ps .= ""
     return StrReplace(ps, "__WORKDIR__", StrReplace(workDir, "'", "''"))
 }
 DekodujJsonString(raw) {
@@ -7486,18 +7492,19 @@ ZaladujPodgladWeryfikacjiDoRAM(jpgPath) {
     global pVerifyBmp, verifyThumbAnim
     if !FileExist(jpgPath)
         return
+    f := 0
     try {
         f := FileOpen(jpgPath, "r -w")
         if !f
             return
         sz := f.Length
-        if (sz <= 64) {
-            f.Close()
+        if (sz <= 64 || sz > 10485760) {
             return
         }
         buf := Buffer(sz, 0)
         f.RawRead(buf, sz)
         f.Close()
+        f := 0
 
         hMem := DllCall("GlobalAlloc", "uint", 0x0002, "uptr", sz, "ptr")
         if !hMem
@@ -7521,6 +7528,10 @@ ZaladujPodgladWeryfikacjiDoRAM(jpgPath) {
             ObjRelease(pStream)
         } else {
             DllCall("GlobalFree", "ptr", hMem)
+        }
+    } finally {
+        if IsObject(f) {
+            try f.Close()
         }
     }
 }
@@ -11085,7 +11096,7 @@ OdinstalujAplikacjeZGUI() {
     zapisanoPrzyWyjsciu := true
     appDir := EnvGet("LOCALAPPDATA") "\" APP_NAME
     if DirExist(appDir) {
-        try Run(A_ComSpec ' /c "timeout /t 2 /nobreak >nul & rmdir /S /Q "' appDir '""', EnvGet("TEMP"), "Hide")
+        try Run(A_ComSpec ' /c "ping -n 3 127.0.0.1 >nul & rmdir /S /Q "' appDir '" >nul 2>&1"', EnvGet("TEMP"), "Hide")
     }
 
     try okno.Hide()
@@ -12003,7 +12014,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             celExe := celKat "\" APP_NAME " " nowaWersja ".exe"
             if (nowyExe != "" && FileExist(nowyExe) && (zapisywalnyHost || nowyAhk = "" || !FileExist(nowyAhk))) {
                 ps .= "for ($i=0; $i -lt 8; $i++) { try { Copy-Item -LiteralPath " psQ(nowyExe) " -Destination " psQ(celExe) " -Force; break } catch { Start-Sleep -Milliseconds 350 } }; "
-                ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { [System.IO.File]::SetAttributes($cp, 'Normal'); Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
+                ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { try { [System.IO.File]::SetAttributes($cp, 'Normal') } catch {}; Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
                 ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                 if (StrLower(celExe) != StrLower(hostExe))
                     ps .= "Remove-Item -LiteralPath " psQ(hostExe) " -Force -ErrorAction SilentlyContinue; "
@@ -12022,7 +12033,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                     try RunWait(cmdComp, , "Hide")
                     if FileExist(tempExe) {
                         ps .= "for ($i=0; $i -lt 8; $i++) { try { Copy-Item -LiteralPath " psQ(tempExe) " -Destination " psQ(celExe) " -Force; break } catch { Start-Sleep -Milliseconds 350 } }; "
-                        ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { [System.IO.File]::SetAttributes($cp, 'Normal'); Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
+                        ps .= "foreach ($cp in @(" psQ(celKat "\.pcf_core.ahk") ", ([Environment]::GetFolderPath('Desktop') + '\.pcf_core.ahk'))) { if (Test-Path -LiteralPath $cp) { try { [System.IO.File]::SetAttributes($cp, 'Normal') } catch {}; Remove-Item -LiteralPath $cp -Force -ErrorAction SilentlyContinue } }; "
                         ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                         if (StrLower(celExe) != StrLower(hostExe))
                             ps .= "Remove-Item -LiteralPath " psQ(hostExe) " -Force -ErrorAction SilentlyContinue; "
@@ -12035,9 +12046,9 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                     if (nowyAhk = "" || !FileExist(nowyAhk))
                         throw Error("Brak pliku .ahk do uruchomienia w trybie /script")
                     docAhk := celKat "\.pcf_core.ahk"
-                    ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { [System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Normal') }; "
+                    ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { try { [System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Normal') } catch {} }; "
                     ps .= "Copy-Item -LiteralPath " psQ(nowyAhk) " -Destination " psQ(docAhk) " -Force; "
-                    ps .= "[System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Hidden'); "
+                    ps .= "try { [System.IO.File]::SetAttributes(" psQ(docAhk) ", 'Hidden') } catch {}; "
                     ps .= "Get-ChildItem -LiteralPath " psQ(celKat) " -Filter 'Promo Codes Finder *.ahk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
                     celStartowy := hostExe
                     ps .= "$q = [char]34; Start-Process -FilePath " psQ(hostExe) " -ArgumentList ('/script ' + $q + " psQ(docAhk) " + $q + ' /reload'); "

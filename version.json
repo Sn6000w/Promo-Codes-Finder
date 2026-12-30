@@ -1,8 +1,8 @@
 {
-  "version": "2.3.5",
-  "tag": "v2.3.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.3.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.3.5.ahk",
-  "sha256": "",
-  "changelog": "v2.3.5: Czysty i w pelni czytelny kod bez wzorcow wywolujacych falszywe alarmy heurystyczne (usunieto wszystkie wywolania -EncodedCommand, -ExecutionPolicy Bypass, attrib -h -s, Get-CimInstance Win32_Process oraz duze bloki Base64 w .ahk; natywny SHA-256 przez Windows bcrypt.dll; czyste skrypty .bat/.iss z natywnym FileCreateShortcut oraz odinstalowanie bez PowerShell) + zaokraglony baner z przezroczystymi naroznikami."
+  "version": "2.4.0",
+  "tag": "v2.4.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.4.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.4.0.ahk",
+  "sha256": "e266a28166eee941b53c4905aeebdf204231807384e6b1d59b4a05d80ea352d7",
+  "changelog": "v2.4.0: Pelny audyt linia po linii (AHK + PS + ISS + BAT + GitHub): bezpieczne zamykanie uchwytow plikow w finally (ObliczSha256Pliku, ZaladujPodgladWeryfikacjiDoRAM + limit 10 MB), ochrona SSRF po przekierowaniu HTTP (TikSkanowania), try/catch dla SetAttributes w apply_update.ps1, usuniecie 1319 zbednych wyrazen z builderow PS (-20 KB), poprawne cytowanie i ping w samoznikajacym cmd /c deinstalatora, naprawa usuwania katalogow tymczasowych w Inno Setup (FindFirst zamiast wildcard w DelTree), uzupelniona suma SHA-256 w version.json oraz odswiezone README i pipeline.png."
 }

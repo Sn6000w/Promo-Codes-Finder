@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Odinstalowywanie Promo Codes Finder 2.3.5
+title Odinstalowywanie Promo Codes Finder 2.4.0
 
 echo Zamykanie Promo Codes Finder...
 taskkill /FI "WINDOWTITLE eq Promo Codes Finder*" >nul 2>&1
@@ -28,7 +28,7 @@ if /I "%SELF_DIR%"=="%APP_DIR%" (
     echo.
     echo [OK] Promo Codes Finder zostal odinstalowany. Folder aplikacji zostanie usuniety po zamknieciu okna.
     pause
-    start "" /min /D "%TEMP%" cmd /c "timeout /t 2 /nobreak >nul & rmdir /S /Q "%APP_DIR%" >nul 2>&1"
+    start "" /min /D "%TEMP%" cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /S /Q "%APP_DIR%" >nul 2>&1"
     exit /b 0
 ) else (
     if exist "%APP_DIR%" rmdir /S /Q "%APP_DIR%" >nul 2>&1

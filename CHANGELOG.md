@@ -2,6 +2,22 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.4.0 (2026-12-30)
+### Pełny audyt kodu, zasobów, bezpieczeństwa i repozytorium
+- **Bezpieczeństwo i wycieki uchwytów w `.ahk`:**
+  - `ObliczSha256Pliku()`: usunięto nieużywaną zmienną `hFile` i przeniesiono `f.Close()` do bloku `finally` (brak wycieku uchwytu pliku przy błędzie `BCryptHashData`).
+  - `ZaladujPodgladWeryfikacjiDoRAM()`: dodano górny limit rozmiaru obrazu (`10 MB`) oraz bezpieczne `f.Close()` w `finally`.
+  - `TikSkanowania()`: dodano kontrolę `CzyBezpiecznyPublicznyUrl(finalUrl)` również **po przekierowaniu HTTP** (ochrona przed SSRF przez redirect).
+  - `ZainstalujAktualizacje()` (`apply_update.ps1`): wszystkie 4 wywołania `[System.IO.File]::SetAttributes(...)` zabezpieczono blokami `try {} catch {}` (zablokowany stary `.pcf_core.ahk` nie przerywa aktualizacji).
+- **Porządki i niezawodność skryptów:**
+  - `ZbudujSkryptHarvestCDP()` i `ZbudujSkryptWeryfikacjiPS()`: usunięto **1 319** zbędnych wyrażeń warunkowych `((1) ? "\`n" : "")` (plik `.ahk` zmniejszony o ponad `20 KB` bez zmiany logiki).
+  - `OdinstalujAplikacje()` oraz `Odinstaluj_Promo_Codes_Finder.bat`: poprawiono cytowanie `cmd /c` (pojedyncze cudzysłowy zewnętrzne) i zastąpiono `timeout /t 2` poleceniem `ping -n 3 127.0.0.1 >nul` (działa niezawodnie również przy przekierowanym wejściu).
+  - `Promo_Codes_Finder_Installer_2.4.0.iss`: zastąpiono nieskuteczny wildcard w `DelTree('{tmp}\PCF_*')` procedurą `UsunKatalogiTmpPoMaski` (`FindFirst` / `FindNext` / `FindClose`) i usunięto nieużywaną zmienną `ResultCode`.
+- **Repozytorium GitHub:**
+  - Uzupełniono zweryfikowaną sumę **`sha256`** w `version.json`.
+  - Zaktualizowano `assets/pipeline.png` (usunięto nieaktualną etykietę CI, zastąpiono opisem `Natywny bcrypt SHA-256` i `Kod bez Base64`) oraz `assets/badges/version.png` na `v2.4.0`.
+  - Odświeżono `README.md` (nagłówek weryfikacji na żywo oraz prezentacja `assets/icon.png`).
+
 ## v2.3.5 (2026-12-30)
 ### Czystszy, w pełni czytelny kod (mniej fałszywych alarmów heurystycznych)
 - **Zero `-EncodedCommand`, zero `-ExecutionPolicy Bypass`, zero `attrib -h -s`:** usunięto wszystkie wywołania z `Promo Codes Finder 2.3.5.ahk`, `Zainstaluj_Promo_Codes_Finder.bat`, `Odinstaluj_Promo_Codes_Finder.bat` oraz `Promo_Codes_Finder_Installer_2.3.5.iss`.

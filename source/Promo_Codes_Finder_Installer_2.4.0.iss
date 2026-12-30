@@ -1,10 +1,10 @@
-﻿; Inno Setup Script — Promo Codes Finder 2.3.5
+﻿; Inno Setup Script — Promo Codes Finder 2.4.0
 ; Kompilacja: kliknij prawym -> Compile (lub uruchom Zbuduj_EXE_i_Instalator.bat)
 
 #define MyAppName "Promo Codes Finder"
-#define MyAppVersion "2.3.5"
+#define MyAppVersion "2.4.0"
 #define MyAppPublisher "Promo Codes Finder"
-#define MyAppExeName "Promo Codes Finder 2.3.5.exe"
+#define MyAppExeName "Promo Codes Finder 2.4.0.exe"
 
 [Setup]
 AppId={{C4A81E92-7B3F-4F21-9A63-5E8120B4D719}
@@ -87,14 +87,32 @@ begin
   Result := '';
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+procedure UsunKatalogiTmpPoMaski(const Mask: String);
 var
-  ResultCode: Integer;
+  FindRec: TFindRec;
+  TmpDir: String;
+begin
+  TmpDir := ExpandConstant('{tmp}');
+  if FindFirst(TmpDir + '\' + Mask, FindRec) then
+  begin
+    try
+      repeat
+        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+           (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+          DelTree(TmpDir + '\' + FindRec.Name, True, True, True);
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
     ZamknijProcesyPromoCodesFinder();
-    DelTree(ExpandConstant('{tmp}\PCF_*'), True, True, True);
-  DelTree(ExpandConstant('{tmp}\Promo_Codes_Finder_Update_*'), True, True, True);
+    UsunKatalogiTmpPoMaski('PCF_*');
+    UsunKatalogiTmpPoMaski('Promo_Codes_Finder_Update_*');
   end;
 end;
