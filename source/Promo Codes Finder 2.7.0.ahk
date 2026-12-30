@@ -4,8 +4,11 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.6.5"
+APP_VERSION := "2.7.0"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
+GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
+GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
+GITHUB_ISSUES_NEW_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/issues/new"
 APP_TITLE := APP_NAME " " APP_VERSION
 ICON_FILENAME := "promo_codes_finder.ico"
 
@@ -285,7 +288,11 @@ A_TrayMenu.Add()
 A_TrayMenu.Add("Konfiguracja silnika AI...", (*) => OtworzKonfiguratorAI())
 A_TrayMenu.Add("Newsletter i e-mail...", (*) => OtworzModalNewsletter())
 A_TrayMenu.Add("Kreator własnego motywu...", (*) => OtworzKreatorMotywu())
+A_TrayMenu.Add("Pomoc / Zgłoś błąd...", (*) => OtworzModalFeedback())
+A_TrayMenu.Add()
 A_TrayMenu.Add("Sprawdź aktualizacje", (*) => SprawdzAktualizacje(true))
+A_TrayMenu.Add("Otwórz profil GitHub (Sn6000w)", (*) => OtworzProfilGitHub())
+A_TrayMenu.Add("Otwórz wydania na GitHub", (*) => OtworzWydaniaGitHub())
 A_TrayMenu.Add("Zmień folder aktualizacji", (*) => WybierzFolderAktualizacjiGUI())
 A_TrayMenu.Add("Napraw skróty (Pulpit / Menu Start)", (*) => NaprawSkrotyAplikacji())
 A_TrayMenu.Add()
@@ -435,7 +442,7 @@ animHover := Map(
     "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnNewsletter", 0.0, "btnAiConfig", 0.0,
     "navDeep", 0.0, "navAutoUpd", 0.0,
     "btnMin", 0.0, "btnMax", 0.0, "btnCloseBg", 0.0, "btnKill", 0.0,
-    "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
+    "btnHelpReport", 0.0, "btnGhProfile", 0.0, "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
     "btnClear", 0.0, "btnSearch", 0.0, "btnVerifyAll", 0.0,
     "store1", 0.0, "store2", 0.0, "store3", 0.0, "store4", 0.0,
     "store5", 0.0, "store6", 0.0, "store7", 0.0, "store8", 0.0,
@@ -476,6 +483,18 @@ try DllCall("SendMessageW", "ptr", poleNlUrl.Hwnd, "uint", 0x1501, "ptr", 1, "ws
 try DllCall("SendMessageW", "ptr", poleNlStore.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Domena lub URL sklepu (np. empik.com, notino.pl)")
 try DllCall("SendMessageW", "ptr", poleNlConfirmCode.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Kod potwierdzający z maila (np. 482910)")
 try DllCall("SendMessageW", "ptr", poleNlCode.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Wklej kod otrzymany w mailu (np. WELCOME10)")
+
+poleFbStore := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Background0B112B cF1F5F9", "")
+poleFbMsg := okno.Add("Edit", "x0 y0 w10 h10 -E0x200 Hidden Multi WantReturn VScroll Background0B112B cF1F5F9", "")
+try DllCall("SendMessageW", "ptr", poleFbStore.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Domena sklepu (opcjonalnie, np. empik.com)")
+try DllCall("SendMessageW", "ptr", poleFbMsg.Hwnd, "uint", 0x1501, "ptr", 1, "wstr", "Opisz problem, brak kodu lub pomysł (nie wpisuj haseł ani kluczy API)...")
+fbEditsWidoczne := false
+fbAttachLog := false
+fbStatus := ""
+fbStatusKolor := 0xFF94A3B8
+fbAiAnswer := ""
+fbAiTask := 0
+fbAiGen := 0
 
 okno.OnEvent("Close", (*) => SchowajDoTla(false))
 
@@ -995,8 +1014,10 @@ ZamknijModalOverlay(anuluj := true, natychmiast := false) {
         return
 
     AnulujTestAI(false)
+    AnulujFeedbackAI()
     UstawWidocznoscPolAI(false)
     UstawWidocznoscPolNL(false)
+    UstawWidocznoscPolFB(false)
 
     if przeciaganyModPrzezr {
         przeciaganyModPrzezr := false
@@ -2780,7 +2801,18 @@ SanityzujSekrety(tekst) {
     s := RegExReplace(s, "i)(Authorization\s*:\s*Bearer\s+)[^\s\x22\x27]+", "$1[UKRYTO]")
     s := RegExReplace(s, "i)(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}", "$1[UKRYTO]")
     s := RegExReplace(s, "i)([?&]|\b)(key=)[^\s&\x22\x27,;]+", "$1$2[UKRYTO]")
-    s := RegExReplace(s, "(?<![A-Za-z0-9])(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|gsk_[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|xox[baprs]-[0-9A-Za-z-]{10,})", "[UKRYTY_KLUCZ]")
+    s := RegExReplace(s, "(?<![A-Za-z0-9])(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|gsk_[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|glpat-[0-9A-Za-z_-]{16,}|xox[baprs]-[0-9A-Za-z-]{10,})", "[UKRYTY_KLUCZ]")
+    return s
+}
+
+SanityzujLogDoRaportu(tekst) {
+    s := SanityzujSekrety(tekst)
+    if (s = "") {
+        return ""
+    }
+    s := RegExReplace(s, "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9])", "[EMAIL]")
+    s := RegExReplace(s, "i)([A-Za-z]:\\Users\\)[^\\\r\n]+", "$1<USER>")
+    s := RegExReplace(s, "i)(/Users/)[^/\r\n]+", "$1<USER>")
     return s
 }
 
@@ -6889,7 +6921,15 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "$JsCaptcha = @'`n"
     ps .= "(function(){`n"
     ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2200):`"`")).toLowerCase();`n"
-    ps .= "  return /(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jeste|nie jeste.*robotem|potwierdź,? że jesteś człowiekiem|sprawdzamy przeglądarkę|hcaptcha|recaptcha|access denied|datadome|perimeterx|cloudflare)/.test(t);`n"
+    ps .= "  return /(just a moment|attention required|verify you are human|checking your browser|weryfikujemy czy nie jeste|nie jeste.*robotem|potwierdź,? że jesteś człowiekiem|potwierdzenie,? że nie jesteś robotem|sprawdzamy przeglądarkę|cierpliwości\.\.\.|hcaptcha|recaptcha|access denied|edgesuite\.net|datadome|perimeterx|cloudflare)/.test(t);`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsBlockKind = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var t=(document.title+`" `"+(document.body?document.body.innerText.slice(0,2200):`"`")).toLowerCase();`n"
+    ps .= "  if(/(access denied|edgesuite\.net|you don't have permission to access)/.test(t)) return `"waf`";`n"
+    ps .= "  if(/(cierpliwości\.\.\.|niekompatybilne rozszerzenie|datadome|perimeterx)/.test(t)) return `"botguard`";`n"
+    ps .= "  return `"captcha`";`n"
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "`n"
@@ -6917,6 +6957,27 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "`n"
+    ps .= "$JsFindProdKwTpl = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var kw=`"__KW__`".toLowerCase();`n"
+    ps .= "  var toks=kw.split(/[^a-z0-9ąćęłńóśźż]+/).filter(x=>x.length>=3);`n"
+    ps .= "  if(!toks.length) return `"`";`n"
+    ps .= "  var bad=/(login|register|konto|cart|koszyk|search|szukaj|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$|wyprzedaz$|wyprzedaż$|\/wyprzedaz\/|\/kategoria\/|\/category\/|\/collections\/|\/sale$|\/outlet$|abonament|empik-go|karta-podarunkowa|gift-card|voucher|e-karta)/i;`n"
+    ps .= "  var strongProd=/(,p\d{5,}|\/p\/\d+|\.bhtml|\/dp\/[A-Z0-9]{10}|\/oferta\/|[\-\/]p-\d+|\/produkt[\/\-]|\/product[\/\-]|\/item\/|\/t\/|-[a-z0-9]{4,}-\d{5,}\.html)/i;`n"
+    ps .= "  var bestUrl=`"`", bestSc=0;`n"
+    ps .= "  for(var a of Array.from(document.querySelectorAll(`"a[href]`"))){`n"
+    ps .= "    var h=a.href||a.getAttribute(`"href`")||`"`";`n"
+    ps .= "    if(!h||h.startsWith(`"#`")||h.startsWith(`"javascript:`")||bad.test(h)) continue;`n"
+    ps .= "    var card=a.closest(`"article,li,[class*=product i],[class*=offer i],[class*=item i],[data-testid*=product i]`");`n"
+    ps .= "    var txt=(h+`" `"+(a.innerText||`"`")+`" `"+(card?(card.innerText||`"`").slice(0,180):`"`")).toLowerCase();`n"
+    ps .= "    var hits=0; for(var tk of toks){ if(txt.includes(tk)) hits++; }`n"
+    ps .= "    if(!hits) continue;`n"
+    ps .= "    var sc=hits*10+(strongProd.test(h)?8:0)+(a.querySelector(`"img`")?3:0);`n"
+    ps .= "    if(sc>bestSc){ bestSc=sc; bestUrl=h; }`n"
+    ps .= "  }`n"
+    ps .= "  return bestSc>=13?bestUrl:`"`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
     ps .= "$JsFindProdFullPrice = @'`n"
     ps .= "(function(){`n"
     ps .= "  var bad=/(login|register|konto|cart|koszyk|regulamin|polityk|kontakt|pomoc|faq|blog|newsletter|privacy|terms|cookie|kody-rabatowe|promocje$|wyprzedaz|wyprzedaż|outlet|sale)/i;`n"
@@ -6966,20 +7027,55 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "'@`n"
     ps .= "`n"
     ps .= "$JsGoCart = '(function(){' + $JsHelpers + @'`n"
-    ps .= "  var exactWords=[`"przejdź do koszyka`",`"zobacz koszyk`",`"pokaż koszyk`",`"otwórz koszyk`",`"idź do koszyka`",`"do koszyka`",`"koszyk`",`"view cart`",`"view bag`",`"show cart`",`"show bag`",`"go to cart`",`"go to bag`",`"checkout`"];`n"
+    ps .= "  var addedRe=/(dodano do koszyka|produkt został dodany|jest w koszyku|added to cart|added to bag|added to your basket)/i;`n"
+    ps .= "  var modalNo=/(wróć|wroc|wstecz|kontynuuj zakupy|kupuj dalej|zamknij|continue shopping|zapłać|zaplac|zamów|zamow|kupuj teraz|usuń|usun|wstaw|nie,? dzięki)/i;`n"
+    ps .= "  var modalYes=/^(przejdź do koszyka|zobacz koszyk|pokaż koszyk|otwórz koszyk|idź do koszyka|do koszyka|dalej|przejdź dalej|view cart|go to cart|view bag|go to bag|see cart)$/i;`n"
+    ps .= "  var modalOpen=null;`n"
+    ps .= "  for(var m of pcfQAll(`"[role=dialog],[aria-modal=true],[class*=modal i],[class*=popup i],[class*=drawer i]`")){`n"
+    ps .= "    var mr=m.getBoundingClientRect(); if(mr.width<160||mr.height<80) continue;`n"
+    ps .= "    var ms=getComputedStyle(m); if(ms.display===`"none`"||ms.visibility===`"hidden`"||parseFloat(ms.opacity)<0.2) continue;`n"
+    ps .= "    var mt=(m.innerText||`"`").slice(0,500);`n"
+    ps .= "    if(!addedRe.test(mt)) continue;`n"
+    ps .= "    modalOpen=m;`n"
+    ps .= "    for(var mb of m.querySelectorAll(`"a[href],button,[role=button]`")){`n"
+    ps .= "      if(mb.disabled) continue;`n"
+    ps .= "      var mbr=mb.getBoundingClientRect(); if(mbr.width<16||mbr.height<16) continue;`n"
+    ps .= "      var mbt=((mb.innerText||mb.getAttribute(`"aria-label`")||`"`").replace(/\s+/g,`" `").trim());`n"
+    ps .= "      var mbh=(mb.getAttribute(`"href`")||`"`").toLowerCase();`n"
+    ps .= "      if(!mbt||modalNo.test(mbt)) continue;`n"
+    ps .= "      if(modalYes.test(mbt)||/(\/koszyk|\/cart|\/basket|\/bag)(?:[?#\/]|$)/.test(mbh)){`n"
+    ps .= "        mb.click(); return `"MODAL_CTA`";`n"
+    ps .= "      }`n"
+    ps .= "    }`n"
+    ps .= "  }`n"
+    ps .= "  var exactWords=[`"przejdź do koszyka`",`"zobacz koszyk`",`"pokaż koszyk`",`"otwórz koszyk`",`"idź do koszyka`",`"koszyk`",`"view cart`",`"view bag`",`"show cart`",`"show bag`",`"go to cart`",`"go to bag`"];`n"
+    ps .= "  var addAttrRe=/(add-to-cart|add_to_cart|addtocart|add-to-bag|add_to_bag|add-cart)/i;`n"
     ps .= "  for(var e of pcfQAll(`"a[href],button,[role=button]`")){`n"
     ps .= "    var r=e.getBoundingClientRect(); if(r.width<16||r.height<16) continue;`n"
     ps .= "    var h=(e.getAttribute(`"href`")||`"`").toLowerCase();`n"
     ps .= "    var hp=h.split(`"?`")[0].split(`"#`")[0].replace(/\/+$/,`"`");`n"
     ps .= "    var t=((e.innerText||`"`")+`" `"+(e.getAttribute(`"aria-label`")||`"`")).toLowerCase().trim();`n"
-    ps .= "    var dt=(e.getAttribute(`"data-ta`")||e.getAttribute(`"data-testid`")||`"`").toLowerCase();`n"
-    ps .= "    if(t.includes(`"dodaj do koszyka`")||t.includes(`"wrzuć do koszyka`")||t.includes(`"włóż do koszyka`")||t.includes(`"add to cart`")) continue;`n"
     ps .= "    var tn=t.replace(/\s+/g,`" `").trim();`n"
-    ps .= "    if(dt.includes(`"shopping-cart`")||tn.includes(`"przejdź do koszyka`")||tn.includes(`"przejdź do twojego koszyka`")||tn.includes(`"zobacz koszyk`")||tn.includes(`"pokaż koszyk`")||tn.includes(`"otwórz koszyk`")||tn.includes(`"idź do koszyka`")||tn.includes(`"view cart`")||tn.includes(`"view bag`")||tn.includes(`"show cart`")||tn.includes(`"show bag`")||exactWords.includes(tn)||hp.endsWith(`"/koszyk`")||hp.endsWith(`"/cart`")||hp.endsWith(`"/basket`")||hp.endsWith(`"/bag`")){`n"
-    ps .= "      e.click(); return true;`n"
+    ps .= "    var meta=((e.getAttribute(`"data-ta`")||`"`")+`" `"+(e.getAttribute(`"data-testid`")||`"`")+`" `"+(e.getAttribute(`"data-test`")||`"`")+`" `"+(e.className&&typeof e.className===`"string`"?e.className:`"`")).toLowerCase();`n"
+    ps .= "    if(tn===`"do koszyka`"||t.includes(`"dodaj do koszyka`")||t.includes(`"wrzuć do koszyka`")||t.includes(`"włóż do koszyka`")||t.includes(`"add to cart`")||t.includes(`"add to bag`")||addAttrRe.test(meta)) continue;`n"
+    ps .= "    var isCartLink=(meta.includes(`"shopping-cart`")||meta.includes(`"header-cart`")||meta.includes(`"mini-cart`")||tn.includes(`"przejdź do koszyka`")||tn.includes(`"przejdź do twojego koszyka`")||tn.includes(`"zobacz koszyk`")||tn.includes(`"pokaż koszyk`")||tn.includes(`"otwórz koszyk`")||tn.includes(`"idź do koszyka`")||tn.includes(`"view cart`")||tn.includes(`"view bag`")||tn.includes(`"show cart`")||tn.includes(`"show bag`")||exactWords.includes(tn)||hp.endsWith(`"/koszyk`")||hp.endsWith(`"/cart`")||hp.endsWith(`"/basket`")||hp.endsWith(`"/bag`"));`n"
+    ps .= "    if(!isCartLink) continue;`n"
+    ps .= "    if(modalOpen&&!modalOpen.contains(e)){`n"
+    ps .= "      var cx=r.left+r.width*0.5, cy=r.top+r.height*0.5;`n"
+    ps .= "      var topEl=document.elementFromPoint(cx,cy);`n"
+    ps .= "      if(topEl&&!e.contains(topEl)&&!topEl.contains(e)) continue;`n"
     ps .= "    }`n"
+    ps .= "    e.click(); return `"CLICKED`";`n"
     ps .= "  }`n"
-    ps .= "  return false;`n"
+    ps .= "  return `"`";`n"
+    ps .= "})()`n"
+    ps .= "'@`n"
+    ps .= "$JsIsOnCart = @'`n"
+    ps .= "(function(){`n"
+    ps .= "  var u=(location.pathname+`" `"+location.hash).toLowerCase();`n"
+    ps .= "  if(/(koszyk|cart|basket|bag|checkout|zamowieni|order-summary)/.test(u)) return true;`n"
+    ps .= "  var t=(document.body?document.body.innerText.slice(0,5000):`"`").toLowerCase();`n"
+    ps .= "  return /(twój koszyk jest pusty|koszyk jest pusty|wartość koszyka|suma zamówienia|do zapłaty|przejdź do dostawy|przejdź do kasy|masz kod rabatowy|kod promocyjny|kody i kupony|kupon rabatowy|your cart is empty|shopping bag|order summary|promo code)/.test(t);`n"
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "`n"
@@ -7081,7 +7177,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "`n"
     ps .= "$JsFindInpCore = @'`n"
     ps .= "  var excl=/(postal|zip|poczt|sms|otp|2fa|pin|verify|weryf|blik|cvv|cvc|card|karta|email|mail|pass|hasl|phone|tel|search|szukaj|szukasz|login|user|nip|regon)/i;`n"
-    ps .= "  var sels=`"input[name=reductions],input[name=discount_name],input[name=coupon_code],input#coupon_code,input[name*=promocode i],input[name*=rebate i],input[name*=discount_code i],.wc-block-components-totals-coupon__input input,input[name*=coupon i],input[name*=promo i],input[name*=voucher i],input[name*=discount i],input[name*=rabat i],input[name*=kod i],input[id*=coupon i],input[id*=promo i],input[id*=voucher i],input[id*=discount i],input[id*=rabat i],input[id*=kod i],input[placeholder*=kod i],input[placeholder*=kupon i],input[placeholder*=rabat i],input[placeholder*=promo i],input[placeholder*=coupon i],input[placeholder*=voucher i],input[placeholder*=discount i],input[aria-label*=kod i],input[aria-label*=kupon i],input[aria-label*=promo i],input[aria-label*=coupon i],input[aria-label*=discount i],input[data-testid*=coupon i],input[data-testid*=promo i],input[data-testid*=voucher i],input[data-testid*=code i],input[placeholder*=bon i],input[placeholder*=zniżk i],input[name=code],input[id=code]`";`n"
+    ps .= "  var sels=`"input[name=reductions],input[name=discount_name],input[name=coupon_code],input#coupon_code,input[name*=promocode i],input[name*=rebate i],input[name*=discount_code i],.wc-block-components-totals-coupon__input input,input[name*=coupon i],input[name*=promo i],input[name*=voucher i],input[name*=discount i],input[name*=rabat i],input[name*=kod i],input[id*=coupon i],input[id*=promo i],input[id*=voucher i],input[id*=discount i],input[id*=rabat i],input[id*=kod i],input[placeholder*=kod i],input[placeholder*=kupon i],input[placeholder*=rabat i],input[placeholder*=promo i],input[placeholder*=coupon i],input[placeholder*=voucher i],input[placeholder*=discount i],input[aria-label*=kod i],input[aria-label*=kupon i],input[aria-label*=promo i],input[aria-label*=coupon i],input[aria-label*=discount i],input[data-testid*=coupon i],input[data-testid*=promo i],input[data-testid*=voucher i],input[data-testid*=code i],input[data-test*=coupon i],input[data-test*=promo i],input[data-test*=voucher i],input[data-test*=discount i],input[data-test*=code i],input[data-cy*=coupon i],input[data-cy*=promo i],input[placeholder*=bon i],input[placeholder*=zniżk i],input[placeholder*='masz kod' i],input[placeholder*='wpisz kod' i],input[name=code],input[id=code]`";`n"
     ps .= "  function pcfFindCouponInput(){`n"
     ps .= "    for(var el of pcfQAll(sels)){`n"
     ps .= "      if(el.disabled||el.readOnly) continue;`n"
@@ -7167,7 +7263,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "    var ht=(h.innerText||`"`").toLowerCase().replace(/\s+/g,`" `").trim();`n"
     ps .= "    if(!ht||ht.length>42||payNo.test(ht)) continue;`n"
     ps .= "    if(h.children.length>2) continue;`n"
-    ps .= "    if(/^(kody i kupony|kod rabatowy|kod promocyjny|kupon rabatowy|masz kod.*|posiadam kod.*|kody rabatowe.*)$/i.test(ht)){`n"
+    ps .= "    if(/^(kody i kupony|kod rabatowy|kod promocyjny|kupon rabatowy|masz kod.*|mam kod.*|mam kupon.*|mam bon.*|posiadam kod.*|wykorzystaj kod.*|dodaj kod.*|użyj kodu.*|karta podarunkowa lub kod.*|kody rabatowe.*)$/i.test(ht)){`n"
     ps .= "      var row=h.parentElement;`n"
     ps .= "      for(var rl=0; rl<3 && row; rl++){`n"
     ps .= "        for(var rb of row.querySelectorAll(`"button,a,[role=button]`")){`n"
@@ -7365,7 +7461,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                }`n"
     ps .= "                if (Eval-JS $JsCaptcha) {`n"
     ps .= "                    Snap-Screen`n"
-    ps .= "                    Save-Res $c.idx $c.code 'manual_needed' 'Strona zablokowana przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()`n"
+    ps .= "                    $bk = [string](Eval-JS $JsBlockKind); $bMsg = if ($bk -eq 'waf') { 'Dostęp zablokowany przez ochronę anty-botową sklepu (Access Denied / WAF) — zweryfikuj ręcznie.' } elseif ($bk -eq 'botguard') { 'Sklep wymaga weryfikacji przeglądarki / ochrony anty-botowej — zweryfikuj ręcznie.' } else { 'Strona zablokowana przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' }; Save-Res $c.idx $c.code 'manual_needed' $bMsg '' $steps.ToArray()`n"
     ps .= "                    continue`n"
     ps .= "                }`n"
     ps .= "            }`n"
@@ -7373,6 +7469,8 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "            $kw = if ($c.keyword) { $c.keyword } else { $c.category }`n"
     ps .= "            if ($kw) {`n"
     ps .= "                Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Wyszukiwanie w sklepie: ' + $kw)`n"
+    ps .= "                $preSearchUrl = [string](Eval-JS 'location.href')`n"
+    ps .= "                $preSearchHead = [string](Eval-JS '(document.querySelector(`"h1,h2,main`")?.innerText||`"`").slice(0,120)')`n"
     ps .= "                $focusedSearch = [bool](Eval-JS $JsSearchFocus)`n"
     ps .= "                if ($focusedSearch) {`n"
     ps .= "                    Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Backspace'; code = 'Backspace'; windowsVirtualKeyCode = 8 } | Out-Null`n"
@@ -7385,23 +7483,34 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                        Send-CDP 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 } | Out-Null`n"
     ps .= "                    }`n"
     ps .= "                    $steps.Add('Wyszukano w sklepie: ' + $kw)`n"
-    ps .= "                    Wait-PageReady 6500`n"
+    ps .= "                    $searchMoved = $false`n"
+    ps .= "                    for ($sw = 0; $sw -lt 12; $sw++) {`n"
+    ps .= "                        Start-Sleep -Milliseconds 380`n"
+    ps .= "                        $nowUrl = [string](Eval-JS 'location.href')`n"
+    ps .= "                        $nowHead = [string](Eval-JS '(document.querySelector(`"h1,h2,main`")?.innerText||`"`").slice(0,120)')`n"
+    ps .= "                        if ($nowUrl -ne $preSearchUrl -or ($nowHead -and $nowHead -ne $preSearchHead)) { $searchMoved = $true; break }`n"
+    ps .= "                    }`n"
+    ps .= "                    Wait-PageReady 5500`n"
     ps .= "                    if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
     ps .= "                    Snap-Screen`n"
     ps .= "                }`n"
     ps .= "            }`n"
     ps .= "`n"
     ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Dodawanie produktu do koszyka...')`n"
-    ps .= "            $added = Eval-JS $JsAddCart`n"
-    ps .= "            if (-not $added) {`n"
-    ps .= "                Start-Sleep -Milliseconds 350`n"
+    ps .= "            $added = $false`n"
+    ps .= "            if (-not $kw) {`n"
     ps .= "                $added = Eval-JS $JsAddCart`n"
+    ps .= "                if (-not $added) { Start-Sleep -Milliseconds 350; $added = Eval-JS $JsAddCart }`n"
     ps .= "            }`n"
     ps .= "            if (-not $added) {`n"
     ps .= "                $prodUrl = ''`n"
     ps .= "                if ($c.non_sale_only) {`n"
     ps .= "                    $prodUrl = [string](Eval-JS $JsFindProdFullPrice)`n"
     ps .= "                    if ($prodUrl) { $steps.Add('Wybrano produkt nieprzeceniony (full-price)') } else { $usedNonSaleFallback = $true; $steps.Add('Brak jednoznacznie nieprzecenionego produktu — fallback ogólny') }`n"
+    ps .= "                }`n"
+    ps .= "                if (-not $prodUrl -and $kw) {`n"
+    ps .= "                    $kwEsc = $kw.Replace('\\','\\\\').Replace('`"','\\`"').Replace(`"`r`",'').Replace(`"`n`",'')`n"
+    ps .= "                    $prodUrl = [string](Eval-JS ($JsFindProdKwTpl.Replace('__KW__', $kwEsc)))`n"
     ps .= "                }`n"
     ps .= "                if (-not $prodUrl) { $prodUrl = Eval-JS $JsFindProd }`n"
     ps .= "                if ($prodUrl) {`n"
@@ -7430,8 +7539,16 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "            if ($added) { $steps.Add('Dodano produkt do koszyka'); Start-Sleep -Milliseconds 1600 }`n"
     ps .= "`n"
     ps .= "            Set-Step $c.code $c.idx $TotalCount ('[' + $c.idx + '/' + $TotalCount + '] Przejście do koszyka...')`n"
-    ps .= "            if (Eval-JS $JsGoCart) {`n"
+    ps .= "            $goRes = [string](Eval-JS $JsGoCart)`n"
+    ps .= "            if ($goRes) {`n"
     ps .= "                Wait-PageReady 6000`n"
+    ps .= "                Start-Sleep -Milliseconds 1200`n"
+    ps .= "                if (-not [bool](Eval-JS $JsIsOnCart)) {`n"
+    ps .= "                    $goRes2 = [string](Eval-JS $JsGoCart)`n"
+    ps .= "                    if ($goRes2) { Wait-PageReady 5000; Start-Sleep -Milliseconds 1100 }`n"
+    ps .= "                }`n"
+    ps .= "            }`n"
+    ps .= "            if ($goRes -and [bool](Eval-JS $JsIsOnCart)) {`n"
     ps .= "                $steps.Add('Przejście do koszyka')`n"
     ps .= "            } else {`n"
     ps .= "                $base = $Jobs.store_url.TrimEnd('/')`n"
@@ -7442,7 +7559,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                    Wait-PageReady 5500`n"
     ps .= "                    $curUrl = [string](Eval-JS 'location.href')`n"
     ps .= "                    $curTxtChk = [string](Eval-JS 'document.body?document.body.innerText.slice(0,1500):`"`"')`n"
-    ps .= "                    if ($curTxtChk.Trim().Length -gt 120 -and ($curUrl -notmatch '(?i)(404|not-found|error)') -and ($curTxtChk -notmatch '(?i)(ta strona już nie istnieje|nie znaleziono strony|page not found|błąd 404)')) {`n"
+    ps .= "                    if ($curTxtChk.Trim().Length -gt 120 -and ($curUrl -notmatch '(?i)(404|not-found|error)') -and ($curTxtChk -notmatch '(?i)(ta strona już nie istnieje|nie znaleziono strony|nie mogliśmy znaleźć takiej strony|nie mamy takiej strony|page not found|błąd 404)')) {`n"
     ps .= "                        $steps.Add('Otwarto koszyk (' + $cp + ')')`n"
     ps .= "                        $openedCart = $true`n"
     ps .= "                        break`n"
@@ -7459,7 +7576,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "            if (Eval-JS $JsCookies) { Start-Sleep -Milliseconds 400 }`n"
     ps .= "            Snap-Screen`n"
     ps .= "            if (Eval-JS $JsCaptcha) {`n"
-    ps .= "                Save-Res $c.idx $c.code 'manual_needed' 'Koszyk zablokowany przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' '' $steps.ToArray()`n"
+    ps .= "                $bk = [string](Eval-JS $JsBlockKind); $bMsg = if ($bk -eq 'waf') { 'Koszyk zablokowany przez ochronę anty-botową sklepu (Access Denied / WAF) — zweryfikuj ręcznie.' } elseif ($bk -eq 'botguard') { 'Koszyk wymaga weryfikacji przeglądarki / ochrony anty-botowej — zweryfikuj ręcznie.' } else { 'Koszyk zablokowany przez CAPTCHA / Cloudflare — zweryfikuj ręcznie.' }; Save-Res $c.idx $c.code 'manual_needed' $bMsg '' $steps.ToArray()`n"
     ps .= "                continue`n"
     ps .= "            }`n"
     ps .= "            if (Eval-JS $JsIsCartEmpty) {`n"
@@ -8599,6 +8716,12 @@ AnimTick() {
             if (modalTryb = "newsletter" && modalAnim >= 0.90 && !nlEditsWidoczne) {
                 UstawWidocznoscPolNL(true)
             }
+            if (modalTryb = "feedback" && modalAnim >= 0.90 && !fbEditsWidoczne) {
+                UstawWidocznoscPolFB(true)
+            }
+            if (modalTryb = "feedback" && IsObject(fbAiTask)) {
+                modalRuch := true
+            }
             if (modalTryb = "ai" && IsObject(aiTestTask)) {
                 modalRuch := true
             }
@@ -8787,7 +8910,7 @@ OnWM_GetMinMaxInfo(wParam, lParam, msg, hwnd) {
 }
 
 OnWM_KeyDown(wParam, lParam, msg, hwnd) {
-    global okno, poleSklep, poleAiKey, poleAiModel, poleAiUrl, modalTryb, modalZamykanie
+    global okno, poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, poleFbStore, poleFbMsg, modalTryb, modalZamykanie
     if (hwnd = poleSklep.Hwnd && wParam = 13 && modalTryb = "") {
         SetTimer(() => RozpocznijWyszukiwanie(), -10)
         return 0
@@ -8795,8 +8918,8 @@ OnWM_KeyDown(wParam, lParam, msg, hwnd) {
     if (modalTryb = "" || modalZamykanie) {
         return
     }
-    jestOknoLubAi := (hwnd = okno.Hwnd || hwnd = poleAiKey.Hwnd || hwnd = poleAiModel.Hwnd || hwnd = poleAiUrl.Hwnd)
-    if !jestOknoLubAi {
+    jestOknoLubPole := (hwnd = okno.Hwnd || hwnd = poleAiKey.Hwnd || hwnd = poleAiModel.Hwnd || hwnd = poleAiUrl.Hwnd || hwnd = poleNlEmail.Hwnd || hwnd = poleNlUrl.Hwnd || hwnd = poleNlStore.Hwnd || hwnd = poleNlConfirmCode.Hwnd || hwnd = poleNlCode.Hwnd || hwnd = poleFbStore.Hwnd || hwnd = poleFbMsg.Hwnd)
+    if !jestOknoLubPole {
         return
     }
     if (wParam = 27) {
@@ -8813,7 +8936,9 @@ OnWM_KeyDown(wParam, lParam, msg, hwnd) {
         return 0
     }
     if (wParam = 13 && modalTryb = "newsletter") {
-        if (Trim(poleNlCode.Value) != "") {
+        if (hwnd = poleNlConfirmCode.Hwnd) {
+            WyslijKodPotwierdzeniaNewsletter()
+        } else if (Trim(poleNlCode.Value) != "") {
             DodajISprawdzKodZMailaGdi()
         } else {
             ZapiszModalNewsletter(true)
@@ -9333,6 +9458,29 @@ ObsluzKlikModala(mx, my) {
                 try poleNlUrl.Value := PobierzUrlWebmail(nlModWebmail)
             }
         }
+    } else if (modalTryb = "feedback") {
+        global fbAttachLog, fbAiTask
+        if (mId = "mBtnClose" || mId = "mCancel") {
+            OdtworzDzwiekUI("click")
+            ZamknijModalOverlay(true)
+        } else if (mId = "mFbTglLog") {
+            fbAttachLog := !fbAttachLog
+            OdtworzDzwiekUI(fbAttachLog ? "on" : "off")
+        } else if (mId = "mFbGithub") {
+            OtworzZgloszenieGitHub()
+        } else if (mId = "mFbSaveLocal") {
+            ZapiszRaportLokalnie()
+        } else if (mId = "mFbOpenDir") {
+            OtworzFolderRaportow()
+        } else if (mId = "mFbAskAi") {
+            if IsObject(fbAiTask) {
+                AnulujFeedbackAI(true)
+            } else {
+                WyslijPytanieFeedbackAI()
+            }
+        } else if (mId = "mFbGhProfile") {
+            OtworzProfilGitHub()
+        }
     }
     return 0
 }
@@ -9462,6 +9610,8 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
         case "btnMax":        PrzelaczMaksymalizacjeOkna()
         case "btnCloseBg":    SchowajDoTla(false)
         case "btnKill":       ZabijProcesNatychmiast(false)
+        case "btnHelpReport": OtworzModalFeedback()
+        case "btnGhProfile":  OtworzProfilGitHub()
         case "btnUpdateSrc":  PrzelaczZrodloAktualizacji()
         case "btnUpdateDir":  WybierzFolderAktualizacjiGUI()
         case "btnUpdate":     SprawdzAktualizacje(true)
@@ -9737,8 +9887,12 @@ ObliczUkladUI(cw, ch) {
     updDirX := updX - 6 - 28
     updSrcW := 62
     updSrcX := updDirX - 6 - updSrcW
+    ghProfW := 92
+    ghProfX := updSrcX - 6 - ghProfW
+    helpW := 104
+    helpX := ghProfX - 6 - helpW
     stTxtX := stX + 30
-    stTxtW := Max(140, updSrcX - stTxtX - 10)
+    stTxtW := Max(140, helpX - stTxtX - 10)
 
     footY := uiH - 20
     conH := Clamp(Round(uiH * 0.145), 104, 134)
@@ -9808,7 +9962,7 @@ ObliczUkladUI(cw, ch) {
         brandX: brandX, verX: verX, motywX: motywX, motywW: motywW, motywEditX: motywEditX, motywEditW: motywEditW,
         navX: navX, navW: navW, navX1: navX1, navX2: navX2, navX3: navX3, navX4: navX4, navItemW: navItemW, navW4: navW4,
         minX: minX, maxX: maxX, closeX: closeX, killX: killX, btnW: btnW, killW: killW,
-        stX: stX, stY: stY, stW: stW, stH: stH, stTxtX: stTxtX, stTxtW: stTxtW, updSrcX: updSrcX, updSrcW: updSrcW, updDirX: updDirX, updX: updX, updW: updW,
+        stX: stX, stY: stY, stW: stW, stH: stH, stTxtX: stTxtX, stTxtW: stTxtW, helpX: helpX, helpW: helpW, ghProfX: ghProfX, ghProfW: ghProfW, updSrcX: updSrcX, updSrcW: updSrcW, updDirX: updDirX, updX: updX, updW: updW,
         topMainY: topMainY, mainH: mainH, leftX: leftX, leftW: leftW, rightX: rightX, rightW: rightW,
         srX: srX, srY: srY, srW: srW, srH: srH, srInX: srInX, srInW: srInW,
         srBoxX: srBoxX, srBoxY: srBoxY, srBoxW: srBoxW, srClrX: srClrX,
@@ -9832,7 +9986,9 @@ ObliczUkladUI(cw, ch) {
         { id: "btnMax",       x: maxX,          y: 16,       w: btnW,       h: 32 },
         { id: "btnCloseBg",   x: closeX,        y: 16,       w: btnW,       h: 32 },
         { id: "btnKill",      x: killX,         y: 16,       w: killW,      h: 32 },
-        { id: "btnUpdateSrc", x: updSrcX,       y: 59,       w: updSrcW,    h: 24 },
+        { id: "btnHelpReport", x: helpX,        y: 59,       w: helpW,      h: 24 },
+        { id: "btnGhProfile",  x: ghProfX,      y: 59,       w: ghProfW,    h: 24 },
+        { id: "btnUpdateSrc",  x: updSrcX,      y: 59,       w: updSrcW,    h: 24 },
         { id: "btnUpdateDir", x: updDirX,       y: 59,       w: 28,         h: 24 },
         { id: "btnUpdate",    x: updX,          y: 59,       w: updW,       h: 24 },
         { id: "btnNewsletter", x: srX + srW - 438, y: srY + 12, w: 94,      h: 22 },
@@ -9977,7 +10133,7 @@ ZmienRozmiarBuforow(noweW, noweH, wymusAlok := false, przebudujTlo := true) {
 }
 
 DopasujKontrolkiEdit() {
-    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
+    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, poleFbStore, poleFbMsg, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
     if !IsObject(ui) {
         return
     }
@@ -9994,6 +10150,8 @@ DopasujKontrolkiEdit() {
             poleNlStore.SetFont("s" nowyPt " Norm", "Segoe UI")
             poleNlConfirmCode.SetFont("s" nowyPt " Norm", "Segoe UI")
             poleNlCode.SetFont("s" nowyPt " Norm", "Segoe UI")
+            poleFbStore.SetFont("s" nowyPt " Norm", "Segoe UI")
+            poleFbMsg.SetFont("s" nowyPt " Norm", "Segoe UI")
         }
     }
     lx := Round(ui.editX * uiScale), ly := Round(ui.editY * uiScale)
@@ -10013,6 +10171,11 @@ DopasujKontrolkiEdit() {
     DllCall("SetWindowPos", "ptr", poleNlStore.Hwnd,       "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 320.0) * uiScale), "int", Max(80, Round(426.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
     DllCall("SetWindowPos", "ptr", poleNlConfirmCode.Hwnd, "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 388.0) * uiScale), "int", Max(80, Round(250.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
     DllCall("SetWindowPos", "ptr", poleNlCode.Hwnd,        "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 456.0) * uiScale), "int", Max(80, Round(318.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+
+    fmx := (uiW - 660.0) * 0.5
+    fmy := (uiH - 590.0) * 0.5
+    DllCall("SetWindowPos", "ptr", poleFbStore.Hwnd,       "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + 105.0) * uiScale), "int", Max(80, Round(388.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    DllCall("SetWindowPos", "ptr", poleFbMsg.Hwnd,         "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + 176.0) * uiScale), "int", Max(120, Round(588.0 * uiScale)), "int", Max(48, Round(102.0 * uiScale)), "uint", 0x0114)
 }
 
 ZbudujStatyczneTlo() {
@@ -10231,9 +10394,23 @@ RenderUI(trybSzybki := false) {
         stEased := 1.0 - (1.0 - statusAnim) ** 3
         RysujZaokraglonyRect(pG, ui.stX, ui.stY, ui.stW, ui.stH, 15, pal.glassBg,
             MieszajKolor((0x46 << 24) | (pal.accent1 & 0xFFFFFF), (0x74 << 24) | (pal.accent2 & 0xFFFFFF), mixA), 1.0)
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", 0x26FFFFFF)
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
+        DllCall(fnDrawLine, "ptr", pG, "ptr", pSharedPen, "float", ui.stX + 18.0, "float", ui.stY + 1.0, "float", ui.stX + ui.stW - 18.0, "float", ui.stY + 1.0)
         WypelnijKolo(pG, ui.stX + 14 - 2.2 * pulse, ui.stY + 11 - 2.2 * pulse, 8 + 4.4 * pulse, (Round(48 + 60 * pulse) << 24) | (animStatusKolor & 0xFFFFFF))
         WypelnijKolo(pG, ui.stX + 14, ui.stY + 11, 8, animStatusKolor)
         RysujTekst(pG, bazaStatusTekst, ui.stTxtX, ui.stY + (1.0 - stEased) * 4.0, ui.stTxtW, ui.stH, czcionki["pillNorm"], (Round(75 + 180 * stEased) << 24) | 0xF1F5F9, formaty["leftM"])
+
+        hHp := animHover["btnHelpReport"], lHp := -1.2 * hHp
+        RysujZaokraglonyRect(pG, ui.helpX, 59 + lHp, ui.helpW, 24, 12,
+            MieszajKolor(0x74101736, (0xAA << 24) | (pal.accent1 & 0xFFFFFF), hHp), MieszajKolor((0x52 << 24) | (pal.accent1 & 0xFFFFFF), 0xE8FFFFFF, hHp), 1.0)
+        WypelnijKolo(pG, ui.helpX + 8, 68 + lHp, 6, pal.accent3)
+        RysujTekst(pG, "Pomoc / Zgłoś", ui.helpX + 15, 59 + lHp, ui.helpW - 19, 24, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+
+        hGp := animHover["btnGhProfile"], lGp := -1.2 * hGp
+        RysujZaokraglonyRect(pG, ui.ghProfX, 59 + lGp, ui.ghProfW, 24, 12,
+            MieszajKolor(0x74101736, (0xAA << 24) | (pal.accent2 & 0xFFFFFF), hGp), MieszajKolor((0x52 << 24) | (pal.accent2 & 0xFFFFFF), 0xE8FFFFFF, hGp), 1.0)
+        RysujTekst(pG, "↗ Sn6000w", ui.ghProfX + 4, 59 + lGp, ui.ghProfW - 8, 24, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
 
         czyGH := (optUpdateZrodlo = "github")
         hUS := animHover["btnUpdateSrc"], lUS := -1.2 * hUS
@@ -10293,6 +10470,9 @@ RenderUI(trybSzybki := false) {
 
         ; 3. LEWA GÓRNA KARTA: WYSZUKIWARKA KODÓW RABATOWYCH
         RysujZaokraglonyRect(pG, ui.srX, ui.srY, ui.srW, ui.srH, 20, pal.cardBg, pal.cardBorder, 1.2)
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", 0x24FFFFFF)
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
+        DllCall(fnDrawLine, "ptr", pG, "ptr", pSharedPen, "float", ui.srX + 22.0, "float", ui.srY + 1.0, "float", ui.srX + ui.srW - 22.0, "float", ui.srY + 1.0)
         RysujTekst(pG, "Wyszukiwarka kodów • AI", ui.srInX, ui.srY + 11, 214, 24, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
 
         hNl := animHover["btnNewsletter"], lNl := -1.1 * hNl
@@ -10578,7 +10758,7 @@ RenderUI(trybSzybki := false) {
         }
 
         ; 7. STOPKA
-        RysujTekst(pG, APP_TITLE " • Wykrywanie kuponów przez AI (Gemini / OpenAI / Groq / Ollama) • Weryfikacja w koszyku CDP + AI • Auto-Update",
+        RysujTekst(pG, APP_TITLE " • GitHub: " GITHUB_REPO " • Zero telemetrii • Pomoc / Zgłoś błąd • Weryfikacja CDP + AI",
             16, ui.footY, uiW - 32, 16, czcionki["tiny"], 0x99CBD5E1, formaty["center"])
 
         ; 8. KREATOR WŁASNEGO MOTYWU
@@ -11210,6 +11390,103 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujZaokraglonyGradientRect(g, mx + mw - 196, ftY - 1.6 * hSv, 172, 34, 17, MieszajKolor(pal.accent1, 0xFFFFFFFF, hSv * 0.16), MieszajKolor(pal.accent2, 0xFFFFFFFF, hSv * 0.16), 0xB8FFFFFF, 1.1)
         RysujTekst(g, "Zapisz ustawienia", mx + mw - 196, ftY - 1.6 * hSv, 172, 34, czcionki["pill"], 0xFFFFFFFF, formaty["center"])
         hbs.Push({ id: "mNlSave", x: mx + mw - 196, y: ftY, w: 172, h: 34 })
+    } else if (modalTryb = "feedback") {
+        global fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, fbAiTask, GITHUB_REPO
+        mw := 660.0, mh := 590.0
+        mx := (uiW - mw) * 0.5, my := (uiH - mh) * 0.5 + slideY
+        modalCardRect := { x: mx, y: my, w: mw, h: mh }
+
+        bdrCol := MieszajKolor(pal.accent1, pal.accent2, mixA)
+        RysujZaokraglonyRect(g, mx - 14, my - 10, mw + 28, mh + 28, 30, (Round(36 * eased) << 24) | (bdrCol & 0xFFFFFF), 0, 0)
+        RysujZaokraglonyRect(g, mx - 8, my - 4, mw + 16, mh + 18, 26, (Round(140 * eased) << 24) | 0x000000, 0, 0)
+        RysujZaokraglonyGradientRect(g, mx, my, mw, mh, 22,
+            (Round(250 * eased) << 24) | (pal.bg1 & 0xFFFFFF),
+            (Round(250 * eased) << 24) | (pal.bg2 & 0xFFFFFF),
+            (Round(212 * eased) << 24) | (bdrCol & 0xFFFFFF), 1.45)
+
+        ; Header z wektorową ikoną pomocy (zero problemów z glifem)
+        WypelnijKolo(g, mx + 20, my + 16, 40, (0x28 << 24) | (pal.accent2 & 0xFFFFFF))
+        RysujZaokraglonyGradientRect(g, mx + 24, my + 20, 32, 32, 16, pal.accent1, pal.accent2, 0x90FFFFFF, 1.0)
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", 0xFFFFFFFF)
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.7)
+        DllCall(fnDrawEllipse, "ptr", g, "ptr", pSharedPen, "float", mx + 31.0, "float", my + 27.0, "float", 18.0, "float", 18.0)
+        RysujTekst(g, "?", mx + 24, my + 20, 32, 32, czcionki["cardH"], 0xFFFFFFFF, formaty["center"])
+        RysujTekst(g, "Pomoc i Zgłoszenia", mx + 66, my + 16, 300, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
+        RysujTekst(g, "Zero zbierania IP i zero telemetrii — jawne zgłoszenie lub pomoc lokalnego AI", mx + 66, my + 39, 500, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+
+        clX := mx + mw - 48
+        hCl := hovOf("mBtnClose")
+        RysujZaokraglonyRect(g, clX, my + 20, 28, 28, 14, MieszajKolor(pal.glassBg, 0xCCF43F5E, hCl), MieszajKolor(0x4CFFFFFF, 0xF0FFFFFF, hCl), 1.0)
+        RysujTekst(g, "✕", clX, my + 20, 28, 28, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+        hbs.Push({ id: "mBtnClose", x: clX, y: my + 20, w: 28, h: 28 })
+
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 66, "float", mx + mw - 24, "float", my + 66)
+
+        RysujTekst(g, "Sklep (opcjonalnie):", mx + 24, my + 78, 360, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 98, 412, 34, 12, pal.inputBg, (0x64 << 24) | (pal.cardBorder & 0xFFFFFF), 1.05)
+        hOD := hovOf("mFbOpenDir")
+        RysujZaokraglonyRect(g, mx + 444, my + 98 - hOD, 192, 34, 12,
+            MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hOD), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hOD), 1.0)
+        RysujTekst(g, "Otwórz folder raportów", mx + 444, my + 98 - hOD, 192, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+        hbs.Push({ id: "mFbOpenDir", x: mx + 444, y: my + 98, w: 192, h: 34 })
+
+        RysujTekst(g, "Opisz problem, brak kodu lub pomysł (bez haseł i kluczy API):", mx + 24, my + 146, 560, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+        RysujZaokraglonyRect(g, mx + 24, my + 166, 612, 122, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
+
+        ; Toggle logu konsoli (domyślnie WYŁ.)
+        hTL := hovOf("mFbTglLog")
+        tCol := fbAttachLog ? pal.autoAccent : 0xFF64748B
+        RysujZaokraglonyRect(g, mx + 24, my + 300 - 0.8 * hTL, 612, 38, 12,
+            MieszajKolor(pal.glassBg, (0x3A << 24) | (tCol & 0xFFFFFF), fbAttachLog ? 0.55 : hTL * 0.25),
+            MieszajKolor((0x56 << 24) | (tCol & 0xFFFFFF), 0xE0FFFFFF, hTL), 1.0)
+        swX := mx + 36, swY := my + 311 - 0.8 * hTL
+        RysujZaokraglonyRect(g, swX, swY, 32, 16, 8, fbAttachLog ? (0xCC << 24) | (pal.autoAccent & 0xFFFFFF) : 0x80334155, 0x60FFFFFF, 0.8)
+        WypelnijKolo(g, swX + (fbAttachLog ? 18 : 2), swY + 2, 12, 0xFFFFFFFF)
+        RysujTekst(g, "Dołącz zanonimizowany log konsoli (" (fbAttachLog ? "WŁ." : "WYŁ. — domyślnie") ")", mx + 78, my + 302 - 0.8 * hTL, 540, 18, czcionki["tiny"], 0xFFF8FAFC, formaty["leftM"])
+        RysujTekst(g, "Maskuje klucze API, e-maile oraz nazwę konta Windows w ścieżce pliku. Brak IP i brak automatycznej wysyłki.", mx + 78, my + 319 - 0.8 * hTL, 540, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+        hbs.Push({ id: "mFbTglLog", x: mx + 24, y: my + 300, w: 612, h: 38 })
+
+        ; 3 akcje główne
+        hGh := hovOf("mFbGithub")
+        RysujZaokraglonyGradientRect(g, mx + 24, my + 350 - 1.2 * hGh, 206, 34, 12,
+            MieszajKolor(pal.accent1, 0xFFFFFFFF, hGh * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hGh * 0.14), 0xB8FFFFFF, 1.0)
+        RysujTekst(g, "↗ Wyślij na GitHub Issues", mx + 24, my + 350 - 1.2 * hGh, 206, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mFbGithub", x: mx + 24, y: my + 350, w: 206, h: 34 })
+
+        hLc := hovOf("mFbSaveLocal")
+        RysujZaokraglonyRect(g, mx + 238, my + 350 - 1.2 * hLc, 186, 34, 12,
+            MieszajKolor(pal.glassBg, (0xAA << 24) | (pal.autoAccent & 0xFFFFFF), hLc * 0.65), MieszajKolor(pal.cardBorder, 0xE8FFFFFF, hLc), 1.0)
+        RysujTekst(g, "Zapisz raport (JSON)", mx + 238, my + 350 - 1.2 * hLc, 186, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+        hbs.Push({ id: "mFbSaveLocal", x: mx + 238, y: my + 350, w: 186, h: 34 })
+
+        hAi := hovOf("mFbAskAi")
+        aiTrwa := IsObject(fbAiTask)
+        RysujZaokraglonyRect(g, mx + 432, my + 350 - 1.2 * hAi, 204, 34, 12,
+            MieszajKolor(pal.glassBg, (0xAC << 24) | (pal.accent2 & 0xFFFFFF), hAi * 0.7), MieszajKolor((0x70 << 24) | (pal.accent2 & 0xFFFFFF), 0xF0FFFFFF, hAi), 1.0)
+        RysujTekst(g, aiTrwa ? "■ Anuluj pomoc AI" : "✦ AI: Pomóż w problemie", mx + 432, my + 350 - 1.2 * hAi, 204, 34, czcionki["tiny"], aiTrwa ? 0xFFFBBF24 : 0xFFFFFFFF, formaty["center"])
+        hbs.Push({ id: "mFbAskAi", x: mx + 432, y: my + 350, w: 204, h: 34 })
+
+        ; Status / odpowiedź AI
+        RysujZaokraglonyRect(g, mx + 24, my + 398, 612, 124, 12, pal.glassBg, (0x6E << 24) | (fbStatusKolor & 0xFFFFFF), 0.95)
+        RysujTekst(g, fbStatus != "" ? fbStatus : "Zgłoszenia na GitHub otwierają się w Twojej przeglądarce — sam zatwierdzasz wysłanie.", mx + 36, my + 406, 588, 22, czcionki["tiny"], fbStatusKolor, formaty["leftM"])
+        RysujTekst(g, fbAiAnswer != "" ? fbAiAnswer : "Wskazówka: jeśli kod nie zadziałał, wpisz problem powyżej i kliknij „✦ AI: Pomóż w problemie”, żeby Twoje skonfigurowane AI (np. lokalne Ollama) sprawdziło regulamin i zasugerowało rozwiązanie.", mx + 36, my + 432, 588, 82, czcionki["tiny"], 0xFFCBD5E1, formaty["left"])
+
+        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
+        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 532, "float", mx + mw - 24, "float", my + 532)
+
+        ftY := my + 544
+        hAn := hovOf("mCancel")
+        RysujZaokraglonyRect(g, mx + 24, ftY - 1.3 * hAn, 108, 34, 17, MieszajKolor(pal.glassBg, 0x99283254, hAn), MieszajKolor(0x44FFFFFF, 0xCCFFFFFF, hAn), 1.0)
+        RysujTekst(g, "Zamknij", mx + 24, ftY - 1.3 * hAn, 108, 34, czcionki["pillNorm"], 0xFFE2E8F0, formaty["center"])
+        hbs.Push({ id: "mCancel", x: mx + 24, y: ftY, w: 108, h: 34 })
+
+        hPr := hovOf("mFbGhProfile")
+        RysujZaokraglonyRect(g, mx + mw - 248, ftY - 1.3 * hPr, 224, 34, 17, MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hPr), MieszajKolor((0x68 << 24) | (pal.accent2 & 0xFFFFFF), 0xE8FFFFFF, hPr), 1.0)
+        RysujTekst(g, "↗ Profil GitHub (Sn6000w)", mx + mw - 248, ftY - 1.3 * hPr, 224, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+        hbs.Push({ id: "mFbGhProfile", x: mx + mw - 248, y: ftY, w: 224, h: 34 })
     }
     modalHitboxes := hbs
 }
@@ -13514,4 +13791,345 @@ DodajISprawdzKodZMailaGdi() {
     LogujZdarzenie("OK", "Dodano kod z newslettera: " kod " (" aktualnySklep.domain ") — rozpoczynam test w koszyku.")
     ZamknijModalOverlay(false, true)
     RozpocznijWeryfikacje([kod])
+}
+
+
+; ============================================================
+; POŁĄCZENIE Z GITHUB + POMOC / ZGŁOŚ BŁĄD (BEZ TELEMETRII I IP)
+; ============================================================
+OtworzProfilGitHub() {
+    global GITHUB_PROFILE_URL
+    if CzyBezpiecznyPublicznyUrl(GITHUB_PROFILE_URL) {
+        try Run(GITHUB_PROFILE_URL)
+        OdtworzDzwiekUI("click")
+        LogujZdarzenie("OK", "Otwarto profil GitHub: " GITHUB_PROFILE_URL)
+        PokazHUD("Otwarto profil GitHub (Sn6000w)", 0xFF38BDF8)
+    }
+}
+
+OtworzWydaniaGitHub() {
+    global GITHUB_RELEASES_URL
+    if CzyBezpiecznyPublicznyUrl(GITHUB_RELEASES_URL) {
+        try Run(GITHUB_RELEASES_URL)
+        OdtworzDzwiekUI("click")
+        LogujZdarzenie("OK", "Otwarto wydania GitHub: " GITHUB_RELEASES_URL)
+        PokazHUD("Otwarto wydania na GitHub", 0xFF38BDF8)
+    }
+}
+
+PobierzFolderRaportow() {
+    dir := EnvGet("LOCALAPPDATA") "\Promo Codes Finder\Reports"
+    if (dir = "\Promo Codes Finder\Reports") {
+        dir := A_ScriptDir "\Reports"
+    }
+    return dir
+}
+
+OtworzFolderRaportow() {
+    dir := PobierzFolderRaportow()
+    try {
+        DirCreate(dir)
+        Run('"' dir '"')
+        OdtworzDzwiekUI("click")
+        LogujZdarzenie("OK", "Otwarto lokalny folder raportów")
+    } catch as err {
+        LogujZdarzenie("ERR", "Nie udało się otworzyć folderu raportów: " err.Message)
+    }
+}
+
+KodujParamUrlUTF8(tekst) {
+    s := String(tekst)
+    if (s = "") {
+        return ""
+    }
+    n := StrPut(s, "UTF-8") - 1
+    if (n <= 0) {
+        return ""
+    }
+    buf := Buffer(n + 1, 0)
+    StrPut(s, buf, "UTF-8")
+    out := ""
+    Loop n {
+        b := NumGet(buf, A_Index - 1, "uchar")
+        if ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) || b = 0x2D || b = 0x5F || b = 0x2E || b = 0x7E) {
+            out .= Chr(b)
+        } else {
+            out .= Format("%{:02X}", b)
+        }
+    }
+    return out
+}
+
+ZbudujZanonimizowanyLog(maxChars := 900) {
+    global logLista
+    if (logLista.Length = 0) {
+        return ""
+    }
+    out := ""
+    startIdx := Max(1, logLista.Length - 22)
+    Loop (logLista.Length - startIdx + 1) {
+        item := logLista[startIdx + A_Index - 1]
+        out .= "[" item.czas "] [" item.typ "] " SanityzujLogDoRaportu(item.tekst) "`n"
+    }
+    if (maxChars > 0 && StrLen(out) > maxChars) {
+        out := "...`n" SubStr(out, StrLen(out) - maxChars + 5)
+    }
+    return Trim(out, "`r`n")
+}
+
+ZbudujUrlGitHubIssue(sklep, opis, dolaczLog := false) {
+    global GITHUB_ISSUES_NEW_URL, APP_VERSION
+    sClean := SanityzujLogDoRaportu(Trim(sklep))
+    oClean := SanityzujLogDoRaportu(Trim(opis))
+    title := "[v" APP_VERSION "]" (sClean != "" ? " [" SubStr(sClean, 1, 40) "]" : "") " Zgłoszenie użytkownika"
+    body := "### Wersja`nPromo Codes Finder " APP_VERSION "`n`n"
+    if (sClean != "") {
+        body .= "### Sklep`n" sClean "`n`n"
+    }
+    body .= "### Opis problemu / propozycji`n" (oClean != "" ? oClean : "(opisz tutaj, co się stało)") "`n"
+    if dolaczLog {
+        logTxt := ZbudujZanonimizowanyLog(650)
+        if (logTxt != "") {
+            bt3 := Chr(96) Chr(96) Chr(96)
+            body .= "`n### Zanonimizowany fragment konsoli (dołączony za zgodą użytkownika)`n" bt3 "text`n" logTxt "`n" bt3 "`n"
+        }
+    }
+    fullUrl := GITHUB_ISSUES_NEW_URL "?title=" KodujParamUrlUTF8(title) "&body=" KodujParamUrlUTF8(body)
+    if (StrLen(fullUrl) > 1900) {
+        bodyShort := "### Wersja`nPromo Codes Finder " APP_VERSION "`n`n### Opis`n" SubStr(oClean, 1, 320) "`n`n(Dłuższy opis lub log wklej poniżej.)`n"
+        fullUrl := GITHUB_ISSUES_NEW_URL "?title=" KodujParamUrlUTF8(title) "&body=" KodujParamUrlUTF8(bodyShort)
+    }
+    return fullUrl
+}
+
+OtworzZgloszenieGitHub() {
+    global poleFbStore, poleFbMsg, fbAttachLog, fbStatus, fbStatusKolor
+    sklep := Trim(poleFbStore.Value)
+    opis := Trim(poleFbMsg.Value)
+    if (opis = "") {
+        fbStatus := "Wpisz krótki opis problemu lub propozycji przed otwarciem GitHub Issues."
+        fbStatusKolor := 0xFFFBBF24
+        OdtworzDzwiekUI("warn")
+        return
+    }
+    url := ZbudujUrlGitHubIssue(sklep, opis, fbAttachLog)
+    if CzyBezpiecznyPublicznyUrl(url) {
+        try {
+            Run(url)
+            fbStatus := "Otwarto formularz GitHub Issues w przeglądarce — sprawdź treść i kliknij Submit."
+            fbStatusKolor := 0xFF34D399
+            OdtworzDzwiekUI("check")
+            LogujZdarzenie("OK", "Przygotowano zgłoszenie na GitHub Issues (bez IP i bez ukrytej wysyłki)")
+        } catch as err {
+            fbStatus := "Błąd otwierania przeglądarki: " err.Message
+            fbStatusKolor := 0xFFF43F5E
+            OdtworzDzwiekUI("warn")
+        }
+    } else {
+        fbStatus := "Nieprawidłowy adres zgłoszenia."
+        fbStatusKolor := 0xFFF43F5E
+    }
+}
+
+ZapiszRaportLokalnie() {
+    global poleFbStore, poleFbMsg, fbAttachLog, fbStatus, fbStatusKolor, APP_VERSION
+    sklep := SanityzujLogDoRaportu(Trim(poleFbStore.Value))
+    opis := SanityzujLogDoRaportu(Trim(poleFbMsg.Value))
+    if (opis = "") {
+        fbStatus := "Wpisz opis problemu lub propozycji, zanim zapiszesz raport lokalnie."
+        fbStatusKolor := 0xFFFBBF24
+        OdtworzDzwiekUI("warn")
+        return ""
+    }
+    dir := PobierzFolderRaportow()
+    try DirCreate(dir)
+    stamp := FormatTime(, "yyyyMMdd_HHmmss")
+    fp := dir "\report_" stamp ".json"
+    logJson := fbAttachLog ? ZbudujZanonimizowanyLog(6000) : ""
+    jTxt := '{"app":"Promo Codes Finder","version":"' JsonEscapeAscii(APP_VERSION) '","created_at":"' FormatTime(, "yyyy-MM-ddTHH:mm:ss") '","store":"' JsonEscapeAscii(sklep) '","message":"' JsonEscapeAscii(opis) '","log_included":' (fbAttachLog ? "true" : "false") ',"sanitized_log":"' JsonEscapeAscii(logJson) '"}'
+    try {
+        f := FileOpen(fp, "w", "UTF-8-RAW")
+        if IsObject(f) {
+            f.Write(jTxt)
+            f.Close()
+        }
+        fbStatus := "Zapisano lokalnie: Reports\report_" stamp ".json (brak wysyłki do sieci)."
+        fbStatusKolor := 0xFF34D399
+        OdtworzDzwiekUI("update")
+        LogujZdarzenie("OK", "Zapisano lokalny raport użytkownika: report_" stamp ".json")
+        PokazHUD("Zapisano raport lokalnie (JSON)", 0xFF34D399)
+        return fp
+    } catch as err {
+        fbStatus := "Błąd zapisu raportu: " err.Message
+        fbStatusKolor := 0xFFF43F5E
+        OdtworzDzwiekUI("warn")
+        return ""
+    }
+}
+
+UstawWidocznoscPolFB(pokaz) {
+    global poleFbStore, poleFbMsg, fbEditsWidoczne
+    fbEditsWidoczne := pokaz
+    cmd := pokaz ? 5 : 0
+    for ctrl in [poleFbStore, poleFbMsg] {
+        try DllCall("ShowWindow", "ptr", ctrl.Hwnd, "int", cmd)
+        if pokaz {
+            try DllCall("RedrawWindow", "ptr", ctrl.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
+        }
+    }
+}
+
+OtworzModalFeedback() {
+    global oknoOtwarte, oknoZminimalizowane, poleSklep, poleFbStore, poleFbMsg
+    global modalTryb, modalZamykanie, modalAnim, modalHoverId, modalHoverAnim, ostatniInterwalAnim
+    global fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, aktualnySklep
+
+    if (!oknoOtwarte || oknoZminimalizowane) {
+        PokazOknoPlynnie(true)
+    }
+    OdtworzDzwiekUI("preset")
+    fbAttachLog := false
+    fbAiAnswer := ""
+    fbStatus := "Zero zbierania IP i zero telemetrii — wysyłasz tylko to, co sam zatwierdzisz."
+    fbStatusKolor := 0xFF38BDF8
+    defDom := IsObject(aktualnySklep) ? aktualnySklep.domain : ""
+    try {
+        poleFbStore.Value := defDom
+        poleFbMsg.Value := ""
+    }
+    UstawWidocznoscPolAI(false)
+    UstawWidocznoscPolNL(false)
+    UstawWidocznoscPolFB(false)
+    modalTryb := "feedback"
+    modalZamykanie := false
+    modalAnim := 0.0
+    modalHoverId := ""
+    modalHoverAnim := Map()
+    try DllCall("ShowWindow", "ptr", poleSklep.Hwnd, "int", 0)
+    DopasujKontrolkiEdit()
+    if (ostatniInterwalAnim != 7) {
+        ostatniInterwalAnim := 7
+        SetTimer(AnimTick, 7)
+    }
+    RenderUI()
+}
+
+AnulujFeedbackAI(powiadom := false) {
+    global fbAiTask, fbAiGen, fbStatus, fbStatusKolor
+    SetTimer(TikFeedbackAI, 0)
+    fbAiGen += 1
+    if IsObject(fbAiTask) {
+        try fbAiTask.req.Abort()
+        fbAiTask := 0
+        if powiadom {
+            fbStatus := "Anulowano zapytanie do lokalnego AI."
+            fbStatusKolor := 0xFFFBBF24
+        }
+    }
+}
+
+WyslijPytanieFeedbackAI() {
+    global poleFbStore, poleFbMsg, fbAiTask, fbAiGen, fbStatus, fbStatusKolor, fbAiAnswer
+    global aiProvider, aiApiKey, aiModel, aiBaseUrl, aktualnySklep, listaKodow
+
+    if !CzyAiGotowe() {
+        fbStatus := "Najpierw skonfiguruj AI (np. lokalne Ollama lub klucz API) w „Skonfiguruj AI”."
+        fbStatusKolor := 0xFFFBBF24
+        OdtworzDzwiekUI("warn")
+        return
+    }
+    pyt := SanityzujLogDoRaportu(Trim(poleFbMsg.Value))
+    if (pyt = "") {
+        pyt := "Dlaczego kod rabatowy mógł nie zadziałać w koszyku i jak go poprawnie sprawdzić?"
+    }
+    sklep := SanityzujLogDoRaportu(Trim(poleFbStore.Value))
+    if (sklep = "" && IsObject(aktualnySklep)) {
+        sklep := aktualnySklep.domain
+    }
+    kontekst := "Sklep: " (sklep != "" ? sklep : "nie podano") "`n"
+    if (listaKodow.Length > 0) {
+        kontekst .= "Ostatnio znalezione kody (max 5):`n"
+        Loop Min(5, listaKodow.Length) {
+            cc := listaKodow[A_Index]
+            kontekst .= "- " cc.code " [" cc.status "]: " SubStr(cc.description, 1, 140) "`n"
+        }
+    }
+    sys := 'Jesteś pomocnym asystentem aplikacji Promo Codes Finder. Odpowiadasz krótko i konkretnie po polsku (maks. 3 zdania), pomagając użytkownikowi zrozumieć warunki kuponów lub problem z weryfikacją. Zwróć wyłącznie JSON: {"tip":"twoja zwięzła odpowiedź"}.'
+    usr := kontekst "`nPytanie / problem użytkownika: " SubStr(pyt, 1, 600)
+    try {
+        req := WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sys, usr, false, true, 30000, 320, true)
+        if !IsObject(req) {
+            fbStatus := "Nie udało się połączyć z dostawcą AI."
+            fbStatusKolor := 0xFFF43F5E
+            return
+        }
+        fbAiGen += 1
+        fbAiTask := { req: req, gen: fbAiGen, startTick: A_TickCount }
+        fbStatus := "✦ Pytam Twoje AI (" NazwaDostawcyAI() " / " aiModel ")..."
+        fbStatusKolor := 0xFF38BDF8
+        fbAiAnswer := ""
+        SetTimer(TikFeedbackAI, 80)
+        OdtworzDzwiekUI("click")
+    } catch as err {
+        fbStatus := "Błąd AI: " PrzytnijTekstBezpiecznie(err.Message, 140)
+        fbStatusKolor := 0xFFF43F5E
+    }
+}
+
+TikFeedbackAI() {
+    global fbAiTask, fbAiGen, fbStatus, fbStatusKolor, fbAiAnswer, aiProvider
+    if !IsObject(fbAiTask) {
+        SetTimer(TikFeedbackAI, 0)
+        return
+    }
+    t := fbAiTask
+    if (t.gen != fbAiGen) {
+        SetTimer(TikFeedbackAI, 0)
+        return
+    }
+    gotowe := false
+    try {
+        gotowe := t.req.WaitForResponse(0)
+    } catch {
+        gotowe := false
+    }
+    if (!gotowe) {
+        if (A_TickCount - t.startTick > 35000) {
+            AnulujFeedbackAI(false)
+            fbStatus := "Przekroczono czas oczekiwania na odpowiedź AI."
+            fbStatusKolor := 0xFFF43F5E
+        }
+        return
+    }
+    SetTimer(TikFeedbackAI, 0)
+    fbAiTask := 0
+    try {
+        st := t.req.Status
+        body := WyciagnijTekstUTF8ZResponse(t.req)
+        if (st = 200) {
+            raw := WyciagnijTekstZOdpowiedziAI(aiProvider, body)
+            parsed := JsonParse(raw)
+            tip := ""
+            if (IsObject(parsed) && (parsed is Map) && parsed.Has("tip")) {
+                tip := Trim(String(parsed["tip"]))
+            } else {
+                tip := Trim(RegExReplace(raw, "(?is)^\s*\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60\s*$", ""))
+            }
+            if (tip != "") {
+                fbAiAnswer := SubStr(SanityzujLogDoRaportu(tip), 1, 520)
+                fbStatus := "✦ Odpowiedź Twojego AI (" NazwaDostawcyAI() "):"
+                fbStatusKolor := 0xFF34D399
+                OdtworzDzwiekUI("check")
+            } else {
+                fbStatus := "AI zwróciło pustą odpowiedź — spróbuj ponownie."
+                fbStatusKolor := 0xFFFBBF24
+            }
+        } else {
+            fbStatus := "Błąd API AI (HTTP " st "): " WyciagnijBladApiAI(body, 140)
+            fbStatusKolor := 0xFFF43F5E
+        }
+    } catch as err {
+        fbStatus := "Błąd odczytu odpowiedzi AI: " PrzytnijTekstBezpiecznie(err.Message, 140)
+        fbStatusKolor := 0xFFF43F5E
+    }
 }

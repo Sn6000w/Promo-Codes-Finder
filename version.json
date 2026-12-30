@@ -1,8 +1,8 @@
 {
-  "version": "2.6.5",
-  "tag": "v2.6.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.6.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.6.5.ahk",
-  "sha256": "598cb428c414a1c83c8d5f21ebcc2f84baf59387ba3862e30d28b12450b9d9eb",
-  "changelog": "v2.6.5: Naprawa krytyczna lokalnego Ollama (qwen3.5:4b / qwen3.5:9b): dodano think:false + num_ctx:8192 (eliminuje puste odpowiedzi z modeli thinking oraz HTTP 400 context length), bezpieczne dzielenie na partie 6500 zn. x 3 (limit 2200 zn./strone z priorytetem linii kuponowych), automatyczne skracanie i ponowienie przy HTTP 400 context length zamiast falszywego przelaczania modelu jako '404', weryfikacja zainstalowanego modelu w TikProbeOllama oraz filtr granic marki w CzyStronaPasujeDoSklepu (odrzuca np. empikfoto.pl dla empik.com)."
+  "version": "2.7.0",
+  "tag": "v2.7.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.7.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.7.0.ahk",
+  "sha256": "8f7d962d041b748169b3f7cf3cdbc7aa3d6bd99bc27f4c4749dfa211341e7329",
+  "changelog": "v2.7.0: Naprawa weryfikacji koszyka CDP (usunieto podwojne klikanie 'do koszyka' w $JsGoCart, obsluga modali 'Dodano do koszyka' -> DALEJ, $JsIsOnCart + polskie 404, oczekiwanie na SPA search + $JsFindProdKwTpl, szersze selektory kuponow i dokladniejsze komunikaty WAF / Access Denied), nowy szklany modal 'Pomoc / Zglos blad' bez zbierania IP i bez telemetrii (GitHub Issues + lokalny JSON + opcjonalny log z maskowaniem kluczy/email/nazwy uzytkownika + pomoc lokalnego AI), pigulka profilu GitHub Sn6000w + pozycje w menu zasobnika oraz poprawka Escape/Enter w modalach Newsletter i Pomoc."
 }

@@ -2,6 +2,21 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.7.0 (2026-12-30)
+### Naprawa weryfikacji koszyka CDP, modal *„Pomoc i Zgłoszenia”* (zero IP/telemetrii) i profil GitHub
+- **Weryfikator koszyka CDP (`worker.ps1`):**
+  - Usunięto `"do koszyka"` z `exactWords` w `$JsGoCart` — naprawia błąd podwójnego dodawania produktu zamiast przejścia do koszyka (np. na `mediaexpert.pl` podwajało `319,99 zł` → `639,98 zł` i blokowało przejście do `/koszyk`).
+  - Dodano obsługę modali *„Dodano do koszyka”* (`DALEJ`, `Przejdź do koszyka` — z blokadą `Wróć`, `Zamów`, `Zapłać`) oraz sprawdzanie przesłonięcia elementu przez modal (`document.elementFromPoint`).
+  - Dodano `$JsIsOnCart` z fallbackiem bezpośredniej nawigacji do koszyka, polskie wzorce 404 (*„Nie mogliśmy znaleźć takiej strony”*), oczekiwanie na przejście wyszukiwarki SPA + wybór produktu po słowach kluczowych (`$JsFindProdKwTpl`), rozszerzone selektory kuponów (`data-test`, `data-cy`, `mam kod rabatowy`, `wykorzystaj kod`) i dokładniejsze komunikaty blokady `Access Denied / WAF`.
+- **Nowy modal *„Pomoc i Zgłoszenia”* (`modalTryb = "feedback"`, zero zbierania IP i zero telemetrii):**
+  - Pigułka **`Pomoc / Zgłoś`** i wpis w menu zasobnika — wysyła tylko to, co użytkownik sam zatwierdzi w przeglądarce (**GitHub Issues**) albo zapisuje lokalnie do `%LocalAppData%\Promo Codes Finder\Reports\*.json`.
+  - Opcjonalny przełącznik dołączania logu konsoli (**domyślnie `WYŁ.`**) z maskowaniem kluczy API (w tym `glpat-`), e-maili oraz nazwy konta Windows w ścieżkach (`SanityzujLogDoRaportu`).
+  - Przycisk **`✦ AI: Pomóż w problemie`** — asynchronicznie konsultuje Twoje własne skonfigurowane AI (np. lokalne Ollama).
+- **Połączenie z profilem GitHub i poprawki z audytu:**
+  - Nowa pigułka **`↗ Sn6000w`** w pasku statusu oraz linki do profilu i wydań w menu zasobnika (repozytorium `Sn6000w/Promo-Codes-Finder` pozostaje fabrycznie zablokowane).
+  - Naprawiono `Escape` / `Enter` w kontrolkach `Edit` modali *Newsletter* i *Pomoc* (`OnWM_KeyDown`) oraz dodano szklane krawędzie `1px` highlight bevel GDI+.
+- **Zweryfikowane na żywo (`2.7.0`):** `47/47` testów jednostkowych i bezpieczeństwa, `notino.pl` (`SALE` `-20%`), `x-kom.pl` (`30NASM370D` `-30%`), `sephora.pl` (dokładny komunikat `Access Denied / WAF`).
+
 ## v2.6.5 (2026-12-30)
 ### Naprawa krytyczna Ollama (`qwen3.5:4b` / `qwen3.5:9b`), błędów HTTP 400/404 i domen siostrzanych
 - **Ollama `think: false` + `num_ctx: 8192`:** modele rozumujące (`qwen3.5:4b` / `qwen3.5:9b`) bez flagi `think: false` zwracały pusty `message.content` (cały budżet tokenów trafiał do `message.thinking`) — dodano `think: false` oraz `num_ctx: 8192` w `WyslijZapytanieAiSurowe()` i `worker.ps1` `Invoke-AiJson` (+ automatyczny retry bez `think` dla starszych modeli oraz fallback odczytu JSON z `thinking`).
