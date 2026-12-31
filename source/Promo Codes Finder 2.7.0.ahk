@@ -7509,7 +7509,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                    if ($prodUrl) { $steps.Add('Wybrano produkt nieprzeceniony (full-price)') } else { $usedNonSaleFallback = $true; $steps.Add('Brak jednoznacznie nieprzecenionego produktu — fallback ogólny') }`n"
     ps .= "                }`n"
     ps .= "                if (-not $prodUrl -and $kw) {`n"
-    ps .= "                    $kwEsc = $kw.Replace('\\','\\\\').Replace('`"','\\`"').Replace(`"`r`",'').Replace(`"`n`",'')`n"
+    ps .= "                    $kwEsc = $kw.Replace('\\','\\\\').Replace('`"','\\`"').Replace(`"``r`",'').Replace(`"``n`",'')`n"
     ps .= "                    $prodUrl = [string](Eval-JS ($JsFindProdKwTpl.Replace('__KW__', $kwEsc)))`n"
     ps .= "                }`n"
     ps .= "                if (-not $prodUrl) { $prodUrl = Eval-JS $JsFindProd }`n"
@@ -14071,7 +14071,7 @@ WyslijPytanieFeedbackAI() {
         SetTimer(TikFeedbackAI, 80)
         OdtworzDzwiekUI("click")
     } catch as err {
-        fbStatus := "Błąd AI: " PrzytnijTekstBezpiecznie(err.Message, 140)
+        fbStatus := "Błąd AI: " SubStr(SanityzujLogDoRaportu(err.Message), 1, 140)
         fbStatusKolor := 0xFFF43F5E
     }
 }
@@ -14129,7 +14129,7 @@ TikFeedbackAI() {
             fbStatusKolor := 0xFFF43F5E
         }
     } catch as err {
-        fbStatus := "Błąd odczytu odpowiedzi AI: " PrzytnijTekstBezpiecznie(err.Message, 140)
+        fbStatus := "Błąd odczytu odpowiedzi AI: " SubStr(SanityzujLogDoRaportu(err.Message), 1, 140)
         fbStatusKolor := 0xFFF43F5E
     }
 }
