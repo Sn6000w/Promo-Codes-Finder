@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.7.5"
+APP_VERSION := "2.8.0"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
 GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
@@ -288,7 +288,7 @@ A_TrayMenu.Add()
 A_TrayMenu.Add("Konfiguracja silnika AI...", (*) => OtworzKonfiguratorAI())
 A_TrayMenu.Add("Newsletter i e-mail...", (*) => OtworzModalNewsletter())
 A_TrayMenu.Add("Kreator własnego motywu...", (*) => OtworzKreatorMotywu())
-A_TrayMenu.Add("Pomoc / Zgłoś błąd...", (*) => OtworzModalFeedback())
+A_TrayMenu.Add("Asystent / Diagnoza / Zgłoś błąd...", (*) => OtworzModalFeedback("assistant"))
 A_TrayMenu.Add()
 A_TrayMenu.Add("Sprawdź aktualizacje", (*) => SprawdzAktualizacje(true))
 A_TrayMenu.Add("Otwórz profil GitHub (Sn6000w)", (*) => OtworzProfilGitHub())
@@ -495,6 +495,8 @@ fbStatusKolor := 0xFF94A3B8
 fbAiAnswer := ""
 fbAiTask := 0
 fbAiGen := 0
+fbTab := "assistant"
+fbDiagRows := []
 
 okno.OnEvent("Close", (*) => SchowajDoTla(false))
 
@@ -9459,10 +9461,39 @@ ObsluzKlikModala(mx, my) {
             }
         }
     } else if (modalTryb = "feedback") {
-        global fbAttachLog, fbAiTask
+        global fbTab, fbAttachLog, fbAiTask, fbAiAnswer, fbStatus, fbStatusKolor, poleFbMsg
         if (mId = "mBtnClose" || mId = "mCancel") {
             OdtworzDzwiekUI("click")
             ZamknijModalOverlay(true)
+        } else if (mId = "mFbTabAssistant") {
+            ZmienZakladkeFeedback("assistant")
+        } else if (mId = "mFbTabDiag") {
+            ZmienZakladkeFeedback("diag")
+        } else if (mId = "mFbTabReport") {
+            ZmienZakladkeFeedback("report")
+        } else if (mId = "mFbQ1") {
+            try poleFbMsg.Value := "Dlaczego znaleziony kod rabatowy może nie działać w koszyku? Na jakie warunki zwrócić uwagę?"
+            OdtworzDzwiekUI("click")
+            WyslijPytanieFeedbackAI()
+        } else if (mId = "mFbQ2") {
+            try poleFbMsg.Value := "Jak sprawdzić próg minimalnej kwoty, liczbę sztuk i wykluczenia kategorii w regulaminie kodu?"
+            OdtworzDzwiekUI("click")
+            WyslijPytanieFeedbackAI()
+        } else if (mId = "mFbQ3") {
+            try poleFbMsg.Value := "Jak najprościej użyć kodu z newslettera lub aplikacji sklepu?"
+            OdtworzDzwiekUI("click")
+            WyslijPytanieFeedbackAI()
+        } else if (mId = "mFbClearAi") {
+            AnulujFeedbackAI(false)
+            try poleFbMsg.Value := ""
+            fbAiAnswer := ""
+            fbStatus := "Gotowy — wpisz pytanie i kliknij „✦ Zapytaj AI”."
+            fbStatusKolor := 0xFF38BDF8
+            OdtworzDzwiekUI("click")
+        } else if (mId = "mFbDiagRefresh") {
+            OdswiezDiagnozeUzytkownika(true)
+        } else if (mId = "mFbDiagCopy") {
+            KopiujDiagnozeUzytkownika()
         } else if (mId = "mFbTglLog") {
             fbAttachLog := !fbAttachLog
             OdtworzDzwiekUI(fbAttachLog ? "on" : "off")
@@ -9889,7 +9920,7 @@ ObliczUkladUI(cw, ch) {
     updSrcX := updDirX - 6 - updSrcW
     ghProfW := 92
     ghProfX := updSrcX - 6 - ghProfW
-    helpW := 104
+    helpW := 112
     helpX := ghProfX - 6 - helpW
     stTxtX := stX + 30
     stTxtW := Max(140, helpX - stTxtX - 10)
@@ -10133,7 +10164,7 @@ ZmienRozmiarBuforow(noweW, noweH, wymusAlok := false, przebudujTlo := true) {
 }
 
 DopasujKontrolkiEdit() {
-    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, poleFbStore, poleFbMsg, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
+    global poleSklep, poleAiKey, poleAiModel, poleAiUrl, poleNlEmail, poleNlUrl, poleNlStore, poleNlConfirmCode, poleNlCode, poleFbStore, poleFbMsg, fbTab, ui, uiW, uiH, uiScale, scale, ostatniEditFontPt
     if !IsObject(ui) {
         return
     }
@@ -10173,9 +10204,11 @@ DopasujKontrolkiEdit() {
     DllCall("SetWindowPos", "ptr", poleNlCode.Hwnd,        "ptr", 0, "int", Round((nmx + 36.0) * uiScale), "int", Round((nmy + 456.0) * uiScale), "int", Max(80, Round(318.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
 
     fmx := (uiW - 660.0) * 0.5
-    fmy := (uiH - 590.0) * 0.5
-    DllCall("SetWindowPos", "ptr", poleFbStore.Hwnd,       "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + 105.0) * uiScale), "int", Max(80, Round(388.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
-    DllCall("SetWindowPos", "ptr", poleFbMsg.Hwnd,         "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + 176.0) * uiScale), "int", Max(120, Round(588.0 * uiScale)), "int", Max(48, Round(102.0 * uiScale)), "uint", 0x0114)
+    fmy := (uiH - 606.0) * 0.5
+    DllCall("SetWindowPos", "ptr", poleFbStore.Hwnd,       "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + 148.0) * uiScale), "int", Max(80, Round(388.0 * uiScale)), "int", Max(18, Round(20.0 * uiScale)), "uint", 0x0114)
+    fbMsgTop := (fbTab = "assistant") ? 148.0 : 216.0
+    fbMsgH := (fbTab = "assistant") ? 88.0 : 104.0
+    DllCall("SetWindowPos", "ptr", poleFbMsg.Hwnd,         "ptr", 0, "int", Round((fmx + 36.0) * uiScale), "int", Round((fmy + fbMsgTop) * uiScale), "int", Max(120, Round(588.0 * uiScale)), "int", Max(48, Round(fbMsgH * uiScale)), "uint", 0x0114)
 }
 
 ZbudujStatyczneTlo() {
@@ -10405,7 +10438,7 @@ RenderUI(trybSzybki := false) {
         RysujZaokraglonyRect(pG, ui.helpX, 59 + lHp, ui.helpW, 24, 12,
             MieszajKolor(0x74101736, (0xAA << 24) | (pal.accent1 & 0xFFFFFF), hHp), MieszajKolor((0x52 << 24) | (pal.accent1 & 0xFFFFFF), 0xE8FFFFFF, hHp), 1.0)
         WypelnijKolo(pG, ui.helpX + 8, 68 + lHp, 6, pal.accent3)
-        RysujTekst(pG, "Pomoc / Zgłoś", ui.helpX + 15, 59 + lHp, ui.helpW - 19, 24, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+        RysujTekst(pG, "Asystent / Zgłoś", ui.helpX + 15, 59 + lHp, ui.helpW - 19, 24, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
 
         hGp := animHover["btnGhProfile"], lGp := -1.2 * hGp
         RysujZaokraglonyRect(pG, ui.ghProfX, 59 + lGp, ui.ghProfW, 24, 12,
@@ -10758,7 +10791,7 @@ RenderUI(trybSzybki := false) {
         }
 
         ; 7. STOPKA
-        RysujTekst(pG, APP_TITLE " • GitHub: " GITHUB_REPO " • Zero telemetrii • Pomoc / Zgłoś błąd • Weryfikacja CDP + AI",
+        RysujTekst(pG, APP_TITLE " • GitHub: " GITHUB_REPO " • Zero IP i telemetrii • Asystent / Diagnoza / Zgłoś • CDP + AI",
             16, ui.footY, uiW - 32, 16, czcionki["tiny"], 0x99CBD5E1, formaty["center"])
 
         ; 8. KREATOR WŁASNEGO MOTYWU
@@ -11391,8 +11424,8 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujTekst(g, "Zapisz ustawienia", mx + mw - 196, ftY - 1.6 * hSv, 172, 34, czcionki["pill"], 0xFFFFFFFF, formaty["center"])
         hbs.Push({ id: "mNlSave", x: mx + mw - 196, y: ftY, w: 172, h: 34 })
     } else if (modalTryb = "feedback") {
-        global fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, fbAiTask, GITHUB_REPO
-        mw := 660.0, mh := 590.0
+        global fbTab, fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, fbAiTask, fbDiagRows, GITHUB_REPO
+        mw := 660.0, mh := 606.0
         mx := (uiW - mw) * 0.5, my := (uiH - mh) * 0.5 + slideY
         modalCardRect := { x: mx, y: my, w: mw, h: mh }
 
@@ -11404,15 +11437,15 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             (Round(250 * eased) << 24) | (pal.bg2 & 0xFFFFFF),
             (Round(212 * eased) << 24) | (bdrCol & 0xFFFFFF), 1.45)
 
-        ; Header z wektorową ikoną pomocy (zero problemów z glifem)
+        ; Header z wektorową ikoną pomocy
         WypelnijKolo(g, mx + 20, my + 16, 40, (0x28 << 24) | (pal.accent2 & 0xFFFFFF))
         RysujZaokraglonyGradientRect(g, mx + 24, my + 20, 32, 32, 16, pal.accent1, pal.accent2, 0x90FFFFFF, 1.0)
         DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", 0xFFFFFFFF)
         DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.7)
         DllCall(fnDrawEllipse, "ptr", g, "ptr", pSharedPen, "float", mx + 31.0, "float", my + 27.0, "float", 18.0, "float", 18.0)
         RysujTekst(g, "?", mx + 24, my + 20, 32, 32, czcionki["cardH"], 0xFFFFFFFF, formaty["center"])
-        RysujTekst(g, "Pomoc i Zgłoszenia", mx + 66, my + 16, 300, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
-        RysujTekst(g, "Zero zbierania IP i zero telemetrii — jawne zgłoszenie lub pomoc lokalnego AI", mx + 66, my + 39, 500, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+        RysujTekst(g, "Asystent i Pomoc", mx + 66, my + 16, 300, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
+        RysujTekst(g, "Czysta edycja publiczna — zero IP, zero telemetrii i zero funkcji deweloperskich", mx + 66, my + 39, 520, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
 
         clX := mx + mw - 48
         hCl := hovOf("mBtnClose")
@@ -11420,64 +11453,140 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujTekst(g, "✕", clX, my + 20, 28, 28, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
         hbs.Push({ id: "mBtnClose", x: clX, y: my + 20, w: 28, h: 28 })
 
+        ; 3-zakładkowy pasek: Asystent | Diagnoza | Zgłoś błąd
+        tabBarX := mx + 24, tabBarY := my + 68, tabBarW := 612.0, tabBarH := 38.0
+        RysujZaokraglonyRect(g, tabBarX, tabBarY, tabBarW, tabBarH, 14, pal.inputBg, (0x4A << 24) | (pal.cardBorder & 0xFFFFFF), 1.0)
+        tabs := [
+            { id: "mFbTabAssistant", key: "assistant", lbl: "✦ Asystent" },
+            { id: "mFbTabDiag",      key: "diag",      lbl: "Diagnoza" },
+            { id: "mFbTabReport",    key: "report",    lbl: "Zgłoś błąd / pomysł" }
+        ]
+        tw := (tabBarW - 16.0) / 3.0
+        for idxT, tb in tabs {
+            tx := tabBarX + 4.0 + (idxT - 1) * (tw + 4.0)
+            ty := tabBarY + 4.0
+            aktT := (fbTab = tb.key)
+            ht := hovOf(tb.id)
+            if aktT {
+                RysujZaokraglonyGradientRect(g, tx, ty, tw, 30, 11, (0xDC << 24) | (pal.accent1 & 0xFFFFFF), (0xDC << 24) | (pal.accent2 & 0xFFFFFF), 0xE0FFFFFF, 1.0)
+            } else {
+                RysujZaokraglonyRect(g, tx, ty, tw, 30, 11, MieszajKolor(0x00000000, (0x55 << 24) | (pal.accent2 & 0xFFFFFF), ht), 0, 0)
+            }
+            RysujTekst(g, tb.lbl, tx, ty, tw, 30, czcionki["tiny"], aktT ? 0xFFFFFFFF : 0xFFCBD5E1, formaty["center"])
+            hbs.Push({ id: tb.id, x: tx, y: ty, w: tw, h: 30 })
+        }
+
+        if (fbTab = "assistant") {
+            RysujTekst(g, "Zapytaj swoje skonfigurowane AI (np. lokalne Ollama) o warunki kuponu lub problem z koszykiem:", mx + 24, my + 118, 612, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            RysujZaokraglonyRect(g, mx + 24, my + 138, 612, 108, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
+
+            ; Szybkie pytania (pigułki)
+            qItems := [
+                { id: "mFbQ1", lbl: "Dlaczego kod nie działa?", w: 186 },
+                { id: "mFbQ2", lbl: "Sprawdź wymogi / progi",   w: 186 },
+                { id: "mFbQ3", lbl: "Kod z newslettera / app",  w: 186 }
+            ]
+            qx := mx + 24
+            for qi in qItems {
+                hq := hovOf(qi.id)
+                RysujZaokraglonyRect(g, qx, my + 256 - hq, qi.w, 26, 11,
+                    MieszajKolor(pal.glassBg, (0x88 << 24) | (pal.accent2 & 0xFFFFFF), hq), MieszajKolor(pal.cardBorder, 0xD8FFFFFF, hq), 0.95)
+                RysujTekst(g, qi.lbl, qx + 6, my + 256 - hq, qi.w - 12, 26, czcionki["tiny"], 0xFFE2E8F0, formaty["center"])
+                hbs.Push({ id: qi.id, x: qx, y: my + 256, w: qi.w, h: 26 })
+                qx += qi.w + 9
+            }
+
+            hAi := hovOf("mFbAskAi")
+            aiTrwa := IsObject(fbAiTask)
+            RysujZaokraglonyGradientRect(g, mx + 24, my + 292 - 1.2 * hAi, 396, 36, 12,
+                MieszajKolor(pal.accent1, 0xFFFFFFFF, hAi * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hAi * 0.14), 0xB8FFFFFF, 1.05)
+            RysujTekst(g, aiTrwa ? "■ Anuluj zapytanie AI" : "✦ Zapytaj AI (tylko pomoc użytkownika)", mx + 24, my + 292 - 1.2 * hAi, 396, 36, czcionki["pill"], aiTrwa ? 0xFFFBBF24 : 0xFFFFFFFF, formaty["center"])
+            hbs.Push({ id: "mFbAskAi", x: mx + 24, y: my + 292, w: 396, h: 36 })
+
+            hClr := hovOf("mFbClearAi")
+            RysujZaokraglonyRect(g, mx + 430, my + 292 - 1.2 * hClr, 206, 36, 12,
+                MieszajKolor(pal.glassBg, 0x99283254, hClr), MieszajKolor(pal.cardBorder, 0xD8FFFFFF, hClr), 0.95)
+            RysujTekst(g, "Wyczyść pytanie", mx + 430, my + 292 - 1.2 * hClr, 206, 36, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+            hbs.Push({ id: "mFbClearAi", x: mx + 430, y: my + 292, w: 206, h: 36 })
+
+            RysujZaokraglonyRect(g, mx + 24, my + 342, 612, 192, 14, pal.glassBg, (0x72 << 24) | (fbStatusKolor & 0xFFFFFF), 1.0)
+            RysujTekst(g, fbStatus != "" ? fbStatus : "Wpisz pytanie powyżej — odpowiedź pojawi się tutaj (bez zapisywania i bez wysyłki do GitHub).", mx + 38, my + 352, 584, 22, czcionki["tiny"], fbStatusKolor, formaty["leftM"])
+            DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x24 << 24) | (pal.accent3 & 0xFFFFFF))
+            DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
+            DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 38, "float", my + 378, "float", mx + mw - 38, "float", my + 378)
+            RysujTekst(g, fbAiAnswer != "" ? fbAiAnswer : "Asystent pomaga wyłącznie użytkownikowi aplikacji: wyjaśnia warunki kuponów (min. kwota, liczba sztuk, wykluczenia, aplikacja/newsletter) i podpowiada, co sprawdzić w koszyku. Brak ukrytych narzędzi deweloperskich i brak zbierania danych.", mx + 38, my + 388, 584, 134, czcionki["pillNorm"], 0xFFE2E8F0, formaty["left"])
+        } else if (fbTab = "diag") {
+            RysujTekst(g, "Lokalna samodiagnoza aplikacji (bez IP, bez kluczy API, bez wysyłki do sieci):", mx + 24, my + 118, 612, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            ry := my + 142
+            for row in fbDiagRows {
+                RysujZaokraglonyRect(g, mx + 24, ry, 612, 46, 12, pal.glassBg, (0x5A << 24) | (row.col & 0xFFFFFF), 0.95)
+                WypelnijKolo(g, mx + 38, ry + 18, 10, row.col)
+                RysujTekst(g, row.label, mx + 58, ry + 6, 190, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["leftM"])
+                RysujTekst(g, row.val, mx + 252, ry + 6, 370, 34, czcionki["tiny"], row.col, formaty["rightM"])
+                ry += 54
+            }
+            hDr := hovOf("mFbDiagRefresh")
+            RysujZaokraglonyGradientRect(g, mx + 24, my + 486 - 1.2 * hDr, 196, 38, 12,
+                MieszajKolor(pal.accent1, 0xFFFFFFFF, hDr * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hDr * 0.14), 0xB8FFFFFF, 1.0)
+            RysujTekst(g, "↻ Odśwież diagnozę", mx + 24, my + 486 - 1.2 * hDr, 196, 38, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+            hbs.Push({ id: "mFbDiagRefresh", x: mx + 24, y: my + 486, w: 196, h: 38 })
+
+            hDc := hovOf("mFbDiagCopy")
+            RysujZaokraglonyRect(g, mx + 230, my + 486 - 1.2 * hDc, 198, 38, 12,
+                MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.autoAccent & 0xFFFFFF), hDc * 0.65), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hDc), 1.0)
+            RysujTekst(g, "⧉ Kopiuj diagnozę", mx + 230, my + 486 - 1.2 * hDc, 198, 38, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+            hbs.Push({ id: "mFbDiagCopy", x: mx + 230, y: my + 486, w: 198, h: 38 })
+
+            hOD := hovOf("mFbOpenDir")
+            RysujZaokraglonyRect(g, mx + 438, my + 486 - 1.2 * hOD, 198, 38, 12,
+                MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hOD), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hOD), 1.0)
+            RysujTekst(g, "Otwórz folder raportów", mx + 438, my + 486 - 1.2 * hOD, 198, 38, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+            hbs.Push({ id: "mFbOpenDir", x: mx + 438, y: my + 486, w: 198, h: 38 })
+        } else {
+            RysujTekst(g, "Sklep (opcjonalnie):", mx + 24, my + 118, 360, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            RysujZaokraglonyRect(g, mx + 24, my + 138, 412, 34, 12, pal.inputBg, (0x64 << 24) | (pal.cardBorder & 0xFFFFFF), 1.05)
+            hOD := hovOf("mFbOpenDir")
+            RysujZaokraglonyRect(g, mx + 444, my + 138 - hOD, 192, 34, 12,
+                MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hOD), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hOD), 1.0)
+            RysujTekst(g, "Otwórz folder raportów", mx + 444, my + 138 - hOD, 192, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+            hbs.Push({ id: "mFbOpenDir", x: mx + 444, y: my + 138, w: 192, h: 34 })
+
+            RysujTekst(g, "Opisz błąd, brak kodu lub pomysł (bez haseł i kluczy API):", mx + 24, my + 186, 560, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            RysujZaokraglonyRect(g, mx + 24, my + 206, 612, 124, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
+
+            hTL := hovOf("mFbTglLog")
+            tCol := fbAttachLog ? pal.autoAccent : 0xFF64748B
+            RysujZaokraglonyRect(g, mx + 24, my + 342 - 0.8 * hTL, 612, 42, 12,
+                MieszajKolor(pal.glassBg, (0x3A << 24) | (tCol & 0xFFFFFF), fbAttachLog ? 0.55 : hTL * 0.25),
+                MieszajKolor((0x56 << 24) | (tCol & 0xFFFFFF), 0xE0FFFFFF, hTL), 1.0)
+            swX := mx + 36, swY := my + 355 - 0.8 * hTL
+            RysujZaokraglonyRect(g, swX, swY, 32, 16, 8, fbAttachLog ? (0xCC << 24) | (pal.autoAccent & 0xFFFFFF) : 0x80334155, 0x60FFFFFF, 0.8)
+            WypelnijKolo(g, swX + (fbAttachLog ? 18 : 2), swY + 2, 12, 0xFFFFFFFF)
+            RysujTekst(g, "Dołącz oczyszczony z sekretów log konsoli (" (fbAttachLog ? "WŁ." : "WYŁ. — domyślnie") ")", mx + 78, my + 346 - 0.8 * hTL, 540, 18, czcionki["tiny"], 0xFFF8FAFC, formaty["leftM"])
+            RysujTekst(g, "Maskuje klucze API, e-maile i nazwę konta Windows. Brak IP i brak automatycznej wysyłki.", mx + 78, my + 364 - 0.8 * hTL, 540, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+            hbs.Push({ id: "mFbTglLog", x: mx + 24, y: my + 342, w: 612, h: 42 })
+
+            hGh := hovOf("mFbGithub")
+            RysujZaokraglonyGradientRect(g, mx + 24, my + 398 - 1.2 * hGh, 336, 38, 12,
+                MieszajKolor(pal.accent1, 0xFFFFFFFF, hGh * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hGh * 0.14), 0xB8FFFFFF, 1.05)
+            RysujTekst(g, "↗ Zgłoś na GitHub Issues (podgląd przed Submit)", mx + 24, my + 398 - 1.2 * hGh, 336, 38, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+            hbs.Push({ id: "mFbGithub", x: mx + 24, y: my + 398, w: 336, h: 38 })
+
+            hLc := hovOf("mFbSaveLocal")
+            RysujZaokraglonyRect(g, mx + 370, my + 398 - 1.2 * hLc, 266, 38, 12,
+                MieszajKolor(pal.glassBg, (0xAA << 24) | (pal.autoAccent & 0xFFFFFF), hLc * 0.65), MieszajKolor(pal.cardBorder, 0xE8FFFFFF, hLc), 1.0)
+            RysujTekst(g, "Zapisz raport lokalnie (JSON)", mx + 370, my + 398 - 1.2 * hLc, 266, 38, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
+            hbs.Push({ id: "mFbSaveLocal", x: mx + 370, y: my + 398, w: 266, h: 38 })
+
+            RysujZaokraglonyRect(g, mx + 24, my + 450, 612, 82, 12, pal.glassBg, (0x6E << 24) | (fbStatusKolor & 0xFFFFFF), 0.95)
+            RysujTekst(g, fbStatus != "" ? fbStatus : "Przycisk otwiera formularz na GitHub Issues — sam widzisz pełną treść i decydujesz, czy wysłać.", mx + 36, my + 458, 588, 66, czcionki["tiny"], fbStatusKolor, formaty["left"])
+        }
+
         DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
         DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
-        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 66, "float", mx + mw - 24, "float", my + 66)
+        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 548, "float", mx + mw - 24, "float", my + 548)
 
-        RysujTekst(g, "Sklep (opcjonalnie):", mx + 24, my + 78, 360, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
-        RysujZaokraglonyRect(g, mx + 24, my + 98, 412, 34, 12, pal.inputBg, (0x64 << 24) | (pal.cardBorder & 0xFFFFFF), 1.05)
-        hOD := hovOf("mFbOpenDir")
-        RysujZaokraglonyRect(g, mx + 444, my + 98 - hOD, 192, 34, 12,
-            MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hOD), MieszajKolor(pal.cardBorder, 0xE5FFFFFF, hOD), 1.0)
-        RysujTekst(g, "Otwórz folder raportów", mx + 444, my + 98 - hOD, 192, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
-        hbs.Push({ id: "mFbOpenDir", x: mx + 444, y: my + 98, w: 192, h: 34 })
-
-        RysujTekst(g, "Opisz problem, brak kodu lub pomysł (bez haseł i kluczy API):", mx + 24, my + 146, 560, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
-        RysujZaokraglonyRect(g, mx + 24, my + 166, 612, 122, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
-
-        ; Toggle logu konsoli (domyślnie WYŁ.)
-        hTL := hovOf("mFbTglLog")
-        tCol := fbAttachLog ? pal.autoAccent : 0xFF64748B
-        RysujZaokraglonyRect(g, mx + 24, my + 300 - 0.8 * hTL, 612, 38, 12,
-            MieszajKolor(pal.glassBg, (0x3A << 24) | (tCol & 0xFFFFFF), fbAttachLog ? 0.55 : hTL * 0.25),
-            MieszajKolor((0x56 << 24) | (tCol & 0xFFFFFF), 0xE0FFFFFF, hTL), 1.0)
-        swX := mx + 36, swY := my + 311 - 0.8 * hTL
-        RysujZaokraglonyRect(g, swX, swY, 32, 16, 8, fbAttachLog ? (0xCC << 24) | (pal.autoAccent & 0xFFFFFF) : 0x80334155, 0x60FFFFFF, 0.8)
-        WypelnijKolo(g, swX + (fbAttachLog ? 18 : 2), swY + 2, 12, 0xFFFFFFFF)
-        RysujTekst(g, "Dołącz zanonimizowany log konsoli (" (fbAttachLog ? "WŁ." : "WYŁ. — domyślnie") ")", mx + 78, my + 302 - 0.8 * hTL, 540, 18, czcionki["tiny"], 0xFFF8FAFC, formaty["leftM"])
-        RysujTekst(g, "Maskuje klucze API, e-maile oraz nazwę konta Windows w ścieżce pliku. Brak IP i brak automatycznej wysyłki.", mx + 78, my + 319 - 0.8 * hTL, 540, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
-        hbs.Push({ id: "mFbTglLog", x: mx + 24, y: my + 300, w: 612, h: 38 })
-
-        ; 3 akcje główne
-        hGh := hovOf("mFbGithub")
-        RysujZaokraglonyGradientRect(g, mx + 24, my + 350 - 1.2 * hGh, 206, 34, 12,
-            MieszajKolor(pal.accent1, 0xFFFFFFFF, hGh * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hGh * 0.14), 0xB8FFFFFF, 1.0)
-        RysujTekst(g, "↗ Wyślij na GitHub Issues", mx + 24, my + 350 - 1.2 * hGh, 206, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mFbGithub", x: mx + 24, y: my + 350, w: 206, h: 34 })
-
-        hLc := hovOf("mFbSaveLocal")
-        RysujZaokraglonyRect(g, mx + 238, my + 350 - 1.2 * hLc, 186, 34, 12,
-            MieszajKolor(pal.glassBg, (0xAA << 24) | (pal.autoAccent & 0xFFFFFF), hLc * 0.65), MieszajKolor(pal.cardBorder, 0xE8FFFFFF, hLc), 1.0)
-        RysujTekst(g, "Zapisz raport (JSON)", mx + 238, my + 350 - 1.2 * hLc, 186, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
-        hbs.Push({ id: "mFbSaveLocal", x: mx + 238, y: my + 350, w: 186, h: 34 })
-
-        hAi := hovOf("mFbAskAi")
-        aiTrwa := IsObject(fbAiTask)
-        RysujZaokraglonyRect(g, mx + 432, my + 350 - 1.2 * hAi, 204, 34, 12,
-            MieszajKolor(pal.glassBg, (0xAC << 24) | (pal.accent2 & 0xFFFFFF), hAi * 0.7), MieszajKolor((0x70 << 24) | (pal.accent2 & 0xFFFFFF), 0xF0FFFFFF, hAi), 1.0)
-        RysujTekst(g, aiTrwa ? "■ Anuluj pomoc AI" : "✦ AI: Pomóż w problemie", mx + 432, my + 350 - 1.2 * hAi, 204, 34, czcionki["tiny"], aiTrwa ? 0xFFFBBF24 : 0xFFFFFFFF, formaty["center"])
-        hbs.Push({ id: "mFbAskAi", x: mx + 432, y: my + 350, w: 204, h: 34 })
-
-        ; Status / odpowiedź AI
-        RysujZaokraglonyRect(g, mx + 24, my + 398, 612, 124, 12, pal.glassBg, (0x6E << 24) | (fbStatusKolor & 0xFFFFFF), 0.95)
-        RysujTekst(g, fbStatus != "" ? fbStatus : "Zgłoszenia na GitHub otwierają się w Twojej przeglądarce — sam zatwierdzasz wysłanie.", mx + 36, my + 406, 588, 22, czcionki["tiny"], fbStatusKolor, formaty["leftM"])
-        RysujTekst(g, fbAiAnswer != "" ? fbAiAnswer : "Wskazówka: jeśli kod nie zadziałał, wpisz problem powyżej i kliknij „✦ AI: Pomóż w problemie”, żeby Twoje skonfigurowane AI (np. lokalne Ollama) sprawdziło regulamin i zasugerowało rozwiązanie.", mx + 36, my + 432, 588, 82, czcionki["tiny"], 0xFFCBD5E1, formaty["left"])
-
-        DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
-        DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
-        DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 24, "float", my + 532, "float", mx + mw - 24, "float", my + 532)
-
-        ftY := my + 544
+        ftY := my + 560
         hAn := hovOf("mCancel")
         RysujZaokraglonyRect(g, mx + 24, ftY - 1.3 * hAn, 108, 34, 17, MieszajKolor(pal.glassBg, 0x99283254, hAn), MieszajKolor(0x44FFFFFF, 0xCCFFFFFF, hAn), 1.0)
         RysujTekst(g, "Zamknij", mx + 24, ftY - 1.3 * hAn, 108, 34, czcionki["pillNorm"], 0xFFE2E8F0, formaty["center"])
@@ -13968,35 +14077,120 @@ ZapiszRaportLokalnie() {
 }
 
 UstawWidocznoscPolFB(pokaz) {
-    global poleFbStore, poleFbMsg, fbEditsWidoczne
+    global poleFbStore, poleFbMsg, fbEditsWidoczne, fbTab
     fbEditsWidoczne := pokaz
-    cmd := pokaz ? 5 : 0
-    for ctrl in [poleFbStore, poleFbMsg] {
-        try DllCall("ShowWindow", "ptr", ctrl.Hwnd, "int", cmd)
-        if pokaz {
-            try DllCall("RedrawWindow", "ptr", ctrl.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
-        }
+    showStore := (pokaz && fbTab = "report")
+    showMsg := (pokaz && (fbTab = "assistant" || fbTab = "report"))
+    try DllCall("ShowWindow", "ptr", poleFbStore.Hwnd, "int", showStore ? 5 : 0)
+    try DllCall("ShowWindow", "ptr", poleFbMsg.Hwnd, "int", showMsg ? 5 : 0)
+    if showStore {
+        try DllCall("RedrawWindow", "ptr", poleFbStore.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
+    }
+    if showMsg {
+        try DllCall("RedrawWindow", "ptr", poleFbMsg.Hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
     }
 }
 
-OtworzModalFeedback() {
+ZmienZakladkeFeedback(nowa) {
+    global fbTab, fbStatus, fbStatusKolor
+    if (nowa != "assistant" && nowa != "diag" && nowa != "report") {
+        nowa := "assistant"
+    }
+    fbTab := nowa
+    if (nowa = "diag") {
+        OdswiezDiagnozeUzytkownika(false)
+    } else if (nowa = "assistant") {
+        fbStatus := "Wpisz pytanie — odpowiada wyłącznie Twoje skonfigurowane AI (bez wysyłki do GitHub)."
+        fbStatusKolor := 0xFF38BDF8
+    } else {
+        fbStatus := "Zero zbierania IP i zero telemetrii — otwierasz gotowy formularz i sam klikasz Submit."
+        fbStatusKolor := 0xFF38BDF8
+    }
+    DopasujKontrolkiEdit()
+    UstawWidocznoscPolFB(true)
+    OdtworzDzwiekUI("click")
+}
+
+OdswiezDiagnozeUzytkownika(dzwiek := false) {
+    global fbDiagRows, APP_VERSION, ikonaSciezka, optAiTryb, aiModel, newsletterEmail, listaKodow, logLista
+    icoOk := (ikonaSciezka != "" && FileExist(ikonaSciezka))
+    brPath := ZnajdzPrzegladarkeChromium()
+    brName := "Brak (zainstaluj Edge / Chrome / Brave)"
+    if (brPath != "") {
+        brLow := StrLower(brPath)
+        brName := InStr(brLow, "brave") ? "Brave (CDP gotowe)" : (InStr(brLow, "chrome") ? "Google Chrome (CDP gotowe)" : "Microsoft Edge (CDP gotowe)")
+    }
+    aiReady := CzyAiGotowe()
+    aiTxt := aiReady ? (NazwaDostawcyAI() " / " aiModel (optAiTryb ? " (WŁ.)" : " (gotowe, WYŁ.)")) : "Brak klucza API / Ollama (tryb bez AI OK)"
+    nlTxt := (newsletterEmail != "") ? ("Zapisano (DPAPI): " MaskujEmail(newsletterEmail)) : "Nie ustawiono (opcjonalne)"
+    errCnt := 0, warnCnt := 0
+    for it in logLista {
+        if (it.typ = "ERR") {
+            errCnt += 1
+        } else if (it.typ = "WARN") {
+            warnCnt += 1
+        }
+    }
+    repDir := PobierzFolderRaportow()
+    repCnt := 0
+    if DirExist(repDir) {
+        Loop Files, repDir "\report_*.json" {
+            repCnt += 1
+        }
+    }
+    fbDiagRows := [
+        { label: "Wersja i ikona",         val: "v" APP_VERSION " • " (icoOk ? "ikona OK" : "brak pliku .ico"), col: icoOk ? 0xFF34D399 : 0xFFFBBF24 },
+        { label: "Silnik AI (opcjonalny)", val: aiTxt,                                                           col: aiReady ? 0xFF34D399 : 0xFF38BDF8 },
+        { label: "Przeglądarka CDP",       val: brName,                                                          col: brPath != "" ? 0xFF34D399 : 0xFFF43F5E },
+        { label: "E-mail do newslettera",  val: nlTxt,                                                           col: newsletterEmail != "" ? 0xFF34D399 : 0xFF94A3B8 },
+        { label: "Sesja i konsola",        val: "Kodów: " listaKodow.Length " • Błędy: " errCnt " • Ostrz.: " warnCnt, col: errCnt > 0 ? 0xFFFBBF24 : 0xFF34D399 },
+        { label: "Lokalne raporty (JSON)", val: repCnt " plik(ów) w %LocalAppData%\...\Reports",               col: 0xFF38BDF8 }
+    ]
+    if dzwiek {
+        OdtworzDzwiekUI("check")
+        PokazHUD("Odświeżono lokalną diagnozę", 0xFF34D399)
+    }
+}
+
+KopiujDiagnozeUzytkownika() {
+    global fbDiagRows, APP_VERSION
+    if (fbDiagRows.Length = 0) {
+        OdswiezDiagnozeUzytkownika(false)
+    }
+    out := "Promo Codes Finder v" APP_VERSION " — Diagnoza lokalna (bez IP i bez sekretów)`r`n"
+    for row in fbDiagRows {
+        out .= "- " row.label ": " SanityzujLogDoRaportu(row.val) "`r`n"
+    }
+    A_Clipboard := out
+    OdtworzDzwiekUI("click")
+    PokazHUD("Skopiowano zanonimizowaną diagnozę", 0xFF34D399)
+}
+
+OtworzModalFeedback(startTab := "assistant") {
     global oknoOtwarte, oknoZminimalizowane, poleSklep, poleFbStore, poleFbMsg
     global modalTryb, modalZamykanie, modalAnim, modalHoverId, modalHoverAnim, ostatniInterwalAnim
-    global fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, aktualnySklep
+    global fbTab, fbAttachLog, fbStatus, fbStatusKolor, fbAiAnswer, aktualnySklep
 
     if (!oknoOtwarte || oknoZminimalizowane) {
         PokazOknoPlynnie(true)
     }
+    if (startTab != "assistant" && startTab != "diag" && startTab != "report") {
+        startTab := "assistant"
+    }
     OdtworzDzwiekUI("preset")
+    fbTab := startTab
     fbAttachLog := false
     fbAiAnswer := ""
-    fbStatus := "Zero zbierania IP i zero telemetrii — wysyłasz tylko to, co sam zatwierdzisz."
+    fbStatus := (startTab = "report")
+        ? "Zero zbierania IP i zero telemetrii — otwierasz gotowy formularz i sam klikasz Submit."
+        : "Wpisz pytanie — odpowiada wyłącznie Twoje skonfigurowane AI (bez wysyłki do GitHub)."
     fbStatusKolor := 0xFF38BDF8
     defDom := IsObject(aktualnySklep) ? aktualnySklep.domain : ""
     try {
         poleFbStore.Value := defDom
         poleFbMsg.Value := ""
     }
+    OdswiezDiagnozeUzytkownika(false)
     UstawWidocznoscPolAI(false)
     UstawWidocznoscPolNL(false)
     UstawWidocznoscPolFB(false)

@@ -1,14 +1,14 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Promo Codes Finder 2.7.5 - Wybor folderu aktualizacji
+title Promo Codes Finder 2.8.0 - Wybor folderu aktualizacji
 
 set "REG_KEY=HKCU\Software\Promo_Codes_Finder"
 set "FOLDER_NAME=Promo Codes Finder Updates"
 set "DEFAULT_DIR=%USERPROFILE%\Downloads\%FOLDER_NAME%"
 
 echo ============================================================
-echo   Promo Codes Finder 2.7.5 - Wybor folderu z aktualizacjami
+echo   Promo Codes Finder 2.8.0 - Wybor folderu z aktualizacjami
 echo ============================================================
 echo.
 echo Domyslny folder na tym PC:
@@ -51,7 +51,7 @@ echo.
 echo [OK] Zapisano folder aktualizacji:
 echo      %FINAL_DIR%
 echo.
-echo Wrzucone tam pliki .exe / .zip / .ahk z wyzsza wersja (np. Promo Codes Finder 2.8.0.zip)
+echo Wrzucone tam pliki .exe / .zip / .ahk z wyzsza wersja (np. Promo Codes Finder 2.8.5.zip)
 echo beda wykrywane automatycznie przez Promo Codes Finder (bez potrzeby restartu).
 echo.
 pause

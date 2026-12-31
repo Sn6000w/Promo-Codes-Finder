@@ -2,6 +2,14 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.8.0 (2026-12-30)
+### Czysty 3-zakładkowy hub *„Asystent i Pomoc”* (zero funkcji dev, zero IP, zero telemetrii)
+- Rozbudowano modal GDI+ Liquid Glass Bento (**`Asystent / Zgłoś`**) do **3 przejrzystych zakładek dla użytkownika publicznego** (bez zakładek deweloperskich, bez podglądu kodu i bez funkcji transferu):
+  1. **`✦ Asystent`:** szybkie pytania i konsultacja wyłącznie z własnym skonfigurowanym AI (np. lokalnym Ollama) o warunki kuponów i zachowanie koszyka.
+  2. **`Diagnoza`:** lokalny test wersji i ikony `promo_codes_finder.ico`, dostępności silnika AI, przeglądarki CDP (Edge / Chrome / Brave), stanu DPAPI newslettera, liczby błędów w konsoli oraz lokalnych raportów JSON (+ **`Kopiuj diagnozę`** oczyszczoną z sekretów).
+  3. **`Zgłoś błąd / pomysł`:** jawne zgłaszanie bez zbierania IP — przycisk **`↗ Zgłoś na GitHub Issues`** otwiera w przeglądarce wstępnie wypełniony formularz (`github.com/Sn6000w/Promo-Codes-Finder/issues/new`) z pełnym podglądem treści przed wysłaniem oraz opcjonalnym, oczyszczonym z sekretów logiem konsoli (**domyślnie `WYŁ.`**) lub zapisem lokalnym JSON.
+- Zaktualizowano menu zasobnika, stopkę, etykietę przycisku **`Asystent / Zgłoś`** oraz podbito wersję **`2.7.5 → 2.8.0`** (wraz z ikoną `promo_codes_finder.ico` w paczce 7 plików; w `Ustaw_Folder_Update.bat` przykład `2.8.5.zip`).
+
 ## v2.7.5 (2026-12-30)
 ### Wbudowana wielorozmiarowa ikona `promo_codes_finder.ico` w paczce ZIP
 - Dodano plik **`promo_codes_finder.ico`** (`16, 24, 32, 48, 64, 128 px` w formacie 32-bit BGRA DIB + `256 px` PNG, przezroczyste zaokrąglone rogi bez czarnego halo i bez bloków Base64 w kodzie `.ahk`) bezpośrednio do archiwum wydania ZIP (łącznie **7 plików**) oraz folderu `source/` na GitHub.

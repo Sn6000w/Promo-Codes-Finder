@@ -4,7 +4,7 @@
 
 <br/><br/>
 
-<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.7.5" height="32"/></a>
+<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.8.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/windows.png" alt="Windows 10 / 11" height="32"/></a>
 <a href="https://www.autohotkey.com/"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/autohotkey.png" alt="AutoHotkey v2.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/releases.png" alt="GitHub Releases" height="32"/></a>
@@ -31,10 +31,10 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Jak działa silnik v2.7.5?
+## Jak działa silnik v2.8.0?
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.7.5" width="100%"/>
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.8.0" width="100%"/>
 </p>
 
 ## Co potrafi aplikacja?
@@ -45,7 +45,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 - **Deterministyczny Strażnik Anty-Halucynacyjny** — odrzuca kody spoza źródła, maski `***` / `…`, wygasłe daty PL/EN/ISO oraz sufiksy dat w nazwach polskich kodów (`-DDMMYY` / `-DDMM`), łączy duplikaty i scala warunki (min. kwota, liczba produktów, kategoria, aplikacja, newsletter).
 - **Weryfikator kodów na żywo w koszyku według reguł (CDP / WebSocket)** — Edge / Chrome / Brave, Shadow DOM i `iframe`, blokada przycisków płatności, wybór produktów **full-price** (`nonSaleOnly`), dwuwalutowy `Parse-Total` (`Norm-Cur`), weryfikowane `minItems` i walutowe `minSpend` (do 10 kroków), rozpoznawanie reguł (`firstOrder`, `memberOnly`, `paymentMethod`, `excludeNote`, `maxDiscount`), asystowany przycisk **`E-mail / NL`** (DPAPI e-mail bez hasła + wklejanie kodu z maila do testu w koszyku) oraz **podgląd 16:9 na żywo**.
 - **Interfejs GDI+ Liquid Glass Bento (60–144 FPS)** — 5 motywów (*Aurora*, *Emerald*, *Crimson*, *Arctic*, *Własny*) z Kreatorem własnego motywu, dźwięki UI syntetyzowane w pamięci RAM (`waveOut`) i Konsola zdarzeń.
-- **Bezpieczny modal *„Pomoc i Zgłoszenia”* (zero zbierania IP i zero telemetrii)** — przycisk **`Pomoc / Zgłoś`** otwiera formularz na GitHub Issues w przeglądarce, pozwala zapisać raport lokalnie do JSON (opcjonalny log konsoli domyślnie `WYŁ.`, z maskowaniem kluczy API, e-maili i nazwy użytkownika) oraz oferuje asynchroniczną pomoc Twojego własnego AI (np. lokalnego Ollama).
+- **Czysty 3-zakładkowy hub *„Asystent i Pomoc”* (zero zbierania IP, zero telemetrii, zero funkcji dev)** — **`Asystent / Zgłoś`** zawiera zakładki **`✦ Asystent`** (pomoc Twojego AI/Ollama w zrozumieniu reguł kuponów), **`Diagnoza`** (lokalny test środowiska i przeglądarki CDP) oraz **`Zgłoś błąd / pomysł`** (wstępnie wypełniony formularz **GitHub Issues** z pełnym podglądem przed kliknięciem Submit i opcjonalnym logiem oczyszczonym z sekretów domyślnie `WYŁ.`).
 - **Stały, zweryfikowany Auto-Updater i połączenie z GitHub** — fabrycznie zablokowany na oficjalne repozytorium **`Sn6000w/Promo-Codes-Finder`** (bez możliwości podmiany linku w UI ani rejestrze), ze skrótem do profilu **`↗ Sn6000w`**, sprawdzaniem sumy **SHA-256**, ochroną **Zip-Slip / Zip-Bomb** oraz skanem lokalnego folderu `Pobrane`.
 - **Czysta instalacja i zero zewnętrznych zależności** — zero Pythona; instaluje się w `%LocalAppData%\Promo Codes Finder` z jednym skrótem na Pulpicie.
 
@@ -103,7 +103,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 1. Zainstaluj **[AutoHotkey v2.0](https://www.autohotkey.com/)** (i opcjonalnie **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**).
 2. Rozpakuj paczkę i uruchom **`Zbuduj_EXE_i_Instalator.bat`** (automatycznie wykrywa `Ahk2Exe.exe`, `AutoHotkey64.exe` oraz lokalny plik `promo_codes_finder.ico`).
-3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.7.5.exe` oraz `Output\Promo_Codes_Finder_Setup_2.7.5.exe`.
+3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.8.0.exe` oraz `Output\Promo_Codes_Finder_Setup_2.8.0.exe`.
 
 </details>
 
@@ -116,9 +116,9 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 7 plików (aplikacja,
 
 | Plik | Rola |
 | :--- | :--- |
-| `Promo Codes Finder 2.7.5.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
+| `Promo Codes Finder 2.8.0.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
 | `promo_codes_finder.ico` | Wielorozmiarowa ikona aplikacji (`16–256 px`, przezroczyste rogi) |
-| `Promo_Codes_Finder_Installer_2.7.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Promo_Codes_Finder_Installer_2.8.0.iss` | Skrypt instalatora Inno Setup 6 (PL) |
 | `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
 | `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
 | `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
