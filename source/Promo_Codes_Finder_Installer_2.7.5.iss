@@ -1,10 +1,10 @@
-﻿; Inno Setup Script — Promo Codes Finder 2.7.0
+﻿; Inno Setup Script — Promo Codes Finder 2.7.5
 ; Kompilacja: kliknij prawym -> Compile (lub uruchom Zbuduj_EXE_i_Instalator.bat)
 
 #define MyAppName "Promo Codes Finder"
-#define MyAppVersion "2.7.0"
+#define MyAppVersion "2.7.5"
 #define MyAppPublisher "Promo Codes Finder"
-#define MyAppExeName "Promo Codes Finder 2.7.0.exe"
+#define MyAppExeName "Promo Codes Finder 2.7.5.exe"
 
 [Setup]
 AppId={{C4A81E92-7B3F-4F21-9A63-5E8120B4D719}
@@ -33,6 +33,7 @@ Name: "autostart"; Description: "Uruchamiaj w tle przy starcie Windows (/tray)";
 
 [Files]
 Source: "build\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "promo_codes_finder.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

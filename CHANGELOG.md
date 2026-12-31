@@ -2,6 +2,11 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.7.5 (2026-12-30)
+### Wbudowana wielorozmiarowa ikona `promo_codes_finder.ico` w paczce ZIP
+- Dodano plik **`promo_codes_finder.ico`** (`16, 24, 32, 48, 64, 128 px` w formacie 32-bit BGRA DIB + `256 px` PNG, przezroczyste zaokrąglone rogi bez czarnego halo i bez bloków Base64 w kodzie `.ahk`) bezpośrednio do archiwum wydania ZIP (łącznie **7 plików**) oraz folderu `source/` na GitHub.
+- `Promo_Codes_Finder_Installer_2.7.5.iss` instaluje teraz `promo_codes_finder.ico` z flagą `skipifsourcedoesntexist`, a `Zainstaluj_Promo_Codes_Finder.bat`, `Zbuduj_EXE_i_Instalator.bat`, `SprawdzIAutoWypakujZZip()` i Auto-Updater automatycznie kopiują i ustawiają ją dla skrótów (Pulpit / Menu Start / Autostart), okna, paska zadań i zasobnika na każdym komputerze.
+
 ## v2.7.0 (2026-12-30)
 ### Naprawa weryfikacji koszyka CDP, modal *„Pomoc i Zgłoszenia”* (zero IP/telemetrii) i profil GitHub
 - **Weryfikator koszyka CDP (`worker.ps1`):**

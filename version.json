@@ -1,8 +1,8 @@
 {
-  "version": "2.7.0",
-  "tag": "v2.7.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.7.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.7.0.ahk",
-  "sha256": "f65eaeb32188674fdc79905a0e5aee2631e4c42b290733c4e05368f33eece891",
-  "changelog": "v2.7.0: Naprawa weryfikacji koszyka CDP (usunieto podwojne klikanie 'do koszyka' w $JsGoCart, obsluga modali 'Dodano do koszyka' -> DALEJ, $JsIsOnCart + polskie 404, oczekiwanie na SPA search + $JsFindProdKwTpl, szersze selektory kuponow i dokladniejsze komunikaty WAF / Access Denied), nowy szklany modal 'Pomoc / Zglos blad' bez zbierania IP i bez telemetrii (GitHub Issues + lokalny JSON + opcjonalny log z maskowaniem kluczy/email/nazwy uzytkownika + pomoc lokalnego AI), pigulka profilu GitHub Sn6000w + pozycje w menu zasobnika oraz poprawka Escape/Enter w modalach Newsletter i Pomoc."
+  "version": "2.7.5",
+  "tag": "v2.7.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.7.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.7.5.ahk",
+  "sha256": "354ac672f40c0027a57817bc029ac36ad9dd2064d9e6be6824f1df13b6da62ba",
+  "changelog": "v2.7.5: Dodano wielorozmiarowa ikone aplikacji promo_codes_finder.ico (7 klatek: 16, 24, 32, 48, 64, 128, 256 px, przezroczyste zaokraglone rogi bez obwodki) bezposrednio do paczki ZIP, folderu source/ na GitHub oraz skryptu instalatora Inno Setup (.iss) - dzieki temu po zainstalowaniu na innym komputerze ikona pojawia sie od razu na Pulpicie, w Menu Start, na pasku zadan i w zasobniku."
 }
