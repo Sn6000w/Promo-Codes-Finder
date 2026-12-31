@@ -1,8 +1,8 @@
 {
-  "version": "2.8.0",
-  "tag": "v2.8.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.8.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.8.0.ahk",
-  "sha256": "98ee42373936a0044e09911ff1c659215a52bdbcb45626f696bbc645f4bdbd8d",
-  "changelog": "v2.8.0: Czystszy 3-zakladkowy hub uzytkownika GDI+ (Asystent AI / Diagnoza lokalna / Zglos blad lub pomysl) — zero funkcji deweloperskich, zero zbierania IP i zero telemetrii. Przejrzyste zglaszanie problemow przez wstepnie wypelniony formularz GitHub Issues (pelny podglad przed wyslaniem) oraz lokalny zapis JSON, szybkie pytania do wlasnego AI/Ollama oraz samodiagnoza srodowiska (ikona, przegladarka CDP, AI, konsola, raporty). Paczka zawiera 7 plikow wraz z promo_codes_finder.ico."
+  "version": "2.8.5",
+  "tag": "v2.8.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.8.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.8.5.ahk",
+  "sha256": "0db9aae9839bc96668d799f9dc09e6b3cdc02e81b56fcae99a6f44871fec583e",
+  "changelog": "v2.8.5: Ulepszony lokalny Auto-Updater (poprawna obsluga dodatkowych lokalnych wtyczek i priorytet paczek o tej samej wersji oraz zabezpieczenie przed pomyleniem glownego skryptu aplikacji). Paczka publiczna zawiera 7 plikow wraz z ikona promo_codes_finder.ico — bez zadnych plikow deweloperskich ani telemetrii."
 }

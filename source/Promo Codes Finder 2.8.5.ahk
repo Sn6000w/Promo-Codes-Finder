@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.8.0"
+APP_VERSION := "2.8.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
 GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
@@ -289,6 +289,9 @@ A_TrayMenu.Add("Konfiguracja silnika AI...", (*) => OtworzKonfiguratorAI())
 A_TrayMenu.Add("Newsletter i e-mail...", (*) => OtworzModalNewsletter())
 A_TrayMenu.Add("Kreator własnego motywu...", (*) => OtworzKreatorMotywu())
 A_TrayMenu.Add("Asystent / Diagnoza / Zgłoś błąd...", (*) => OtworzModalFeedback("assistant"))
+if (ZnajdzPanelAdminLokalny() != "") {
+    A_TrayMenu.Add("Panel zgłoszeń (Admin — lokalny)...", (*) => OtworzPanelAdminLokalny())
+}
 A_TrayMenu.Add()
 A_TrayMenu.Add("Sprawdź aktualizacje", (*) => SprawdzAktualizacje(true))
 A_TrayMenu.Add("Otwórz profil GitHub (Sn6000w)", (*) => OtworzProfilGitHub())
@@ -9509,6 +9512,8 @@ ObsluzKlikModala(mx, my) {
             } else {
                 WyslijPytanieFeedbackAI()
             }
+        } else if (mId = "mFbOpenAdmin") {
+            OtworzPanelAdminLokalny()
         } else if (mId = "mFbGhProfile") {
             OtworzProfilGitHub()
         }
@@ -11592,6 +11597,13 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujTekst(g, "Zamknij", mx + 24, ftY - 1.3 * hAn, 108, 34, czcionki["pillNorm"], 0xFFE2E8F0, formaty["center"])
         hbs.Push({ id: "mCancel", x: mx + 24, y: ftY, w: 108, h: 34 })
 
+        if (ZnajdzPanelAdminLokalny() != "") {
+            hAdm := hovOf("mFbOpenAdmin")
+            RysujZaokraglonyGradientRect(g, mx + 142, ftY - 1.3 * hAdm, 152, 34, 17, MieszajKolor((0xB4 << 24) | (pal.accent1 & 0xFFFFFF), pal.accent1, hAdm * 0.4), MieszajKolor((0xB4 << 24) | (pal.accent2 & 0xFFFFFF), pal.accent2, hAdm * 0.4), 0xB8FFFFFF, 1.0)
+            RysujTekst(g, "Panel Admin (lokalny)", mx + 142, ftY - 1.3 * hAdm, 152, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+            hbs.Push({ id: "mFbOpenAdmin", x: mx + 142, y: ftY, w: 152, h: 34 })
+        }
+
         hPr := hovOf("mFbGhProfile")
         RysujZaokraglonyRect(g, mx + mw - 248, ftY - 1.3 * hPr, 224, 34, 17, MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hPr), MieszajKolor((0x68 << 24) | (pal.accent2 & 0xFFFFFF), 0xE8FFFFFF, hPr), 1.0)
         RysujTekst(g, "↗ Profil GitHub (Sn6000w)", mx + mw - 248, ftY - 1.3 * hPr, 224, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
@@ -11837,8 +11849,16 @@ OdczytajWersjeZPlikuAhk(sciezka) {
 }
 
 CzyPasujeDoPaczkiAplikacji(nazwa) {
-    norm := RegExReplace(StrLower(nazwa), "[\s_.-]+", "")
+    low := StrLower(nazwa)
+    if InStr(low, "panel_admin") || InStr(low, "panel admin") {
+        return false
+    }
+    norm := RegExReplace(low, "[\s_.-]+", "")
     return InStr(norm, "promocodesfinder") > 0
+}
+
+CzyPaczkaAdmin(nazwa) {
+    return RegExMatch(nazwa, "i)(?:^|[\s._-])admin(?:[\s._-]|$|\.)") != 0
 }
 
 WalidujSkryptAhk(sciezkaAhk) {
@@ -12181,7 +12201,9 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
         zrodla.Push({ dir: pobrane, rec: false })
     }
 
+    jestAdminAkt := (ZnajdzPanelAdminLokalny() != "")
     najPrio := 0
+    najAdmin := false
     for z in zrodla {
         tryb := z.rec ? "R" : ""
         Loop Files, z.dir "\*.exe", tryb {
@@ -12190,9 +12212,14 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
             }
             ver := WyciagnijWersjeZNazwy(A_LoopFileName)
             if (ver != "") {
-                por := PorownajWersjeSemver(ver, outWersja)
-                if (por > 0 || (por = 0 && outPlik != "" && 3 > najPrio)) {
-                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 3
+                isAdm := CzyPaczkaAdmin(A_LoopFileName)
+                porApp := PorownajWersjeSemver(ver, APP_VERSION)
+                if !(porApp > 0 || (porApp = 0 && isAdm && !jestAdminAkt)) {
+                    continue
+                }
+                porBest := (outPlik = "") ? 1 : PorownajWersjeSemver(ver, outWersja)
+                if (porBest > 0 || (porBest = 0 && isAdm && !najAdmin) || (porBest = 0 && isAdm = najAdmin && 3 > najPrio)) {
+                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 3, najAdmin := isAdm
                 }
             }
         }
@@ -12202,9 +12229,14 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
             }
             ver := WyciagnijWersjeZNazwy(A_LoopFileName)
             if (ver != "") {
-                por := PorownajWersjeSemver(ver, outWersja)
-                if (por > 0 || (por = 0 && outPlik != "" && 2 > najPrio)) {
-                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 2
+                isAdm := CzyPaczkaAdmin(A_LoopFileName)
+                porApp := PorownajWersjeSemver(ver, APP_VERSION)
+                if !(porApp > 0 || (porApp = 0 && isAdm && !jestAdminAkt)) {
+                    continue
+                }
+                porBest := (outPlik = "") ? 1 : PorownajWersjeSemver(ver, outWersja)
+                if (porBest > 0 || (porBest = 0 && isAdm && !najAdmin) || (porBest = 0 && isAdm = najAdmin && 2 > najPrio)) {
+                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 2, najAdmin := isAdm
                 }
             }
         }
@@ -12217,9 +12249,14 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
                 ver := OdczytajWersjeZPlikuAhk(A_LoopFileFullPath)
             }
             if (ver != "") {
-                por := PorownajWersjeSemver(ver, outWersja)
-                if (por > 0 || (por = 0 && outPlik != "" && 1 > najPrio)) {
-                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 1
+                isAdm := CzyPaczkaAdmin(A_LoopFileName)
+                porApp := PorownajWersjeSemver(ver, APP_VERSION)
+                if !(porApp > 0 || (porApp = 0 && isAdm && !jestAdminAkt)) {
+                    continue
+                }
+                porBest := (outPlik = "") ? 1 : PorownajWersjeSemver(ver, outWersja)
+                if (porBest > 0 || (porBest = 0 && isAdm && !najAdmin) || (porBest = 0 && isAdm = najAdmin && 1 > najPrio)) {
+                    outWersja := ver, outPlik := A_LoopFileFullPath, najPrio := 1, najAdmin := isAdm
                 }
             }
         }
@@ -12909,7 +12946,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
     SplitPath(sciezkaPliku, , , &rawExt)
     ext := StrLower(rawExt)
     tempDir := A_Temp "\Promo_Codes_Finder_Update_" A_TickCount
-    nowyAhk := "", nowyExe := "", nowaIco := ""
+    nowyAhk := "", nowyExe := "", nowaIco := "", nowyPanelAhk := ""
 
     try {
         DirCreate(tempDir)
@@ -12926,9 +12963,10 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                 return "retry"
             }
             Loop Files, tempDir "\*.ahk", "R" {
-                if CzyPasujeDoPaczkiAplikacji(A_LoopFileName) {
+                if (StrLower(A_LoopFileName) = "panel_admin_promo_codes_finder.ahk") {
+                    nowyPanelAhk := A_LoopFileFullPath
+                } else if (nowyAhk = "" && CzyPasujeDoPaczkiAplikacji(A_LoopFileName)) {
                     nowyAhk := A_LoopFileFullPath
-                    break
                 }
             }
             Loop Files, tempDir "\*.exe", "R" {
@@ -12988,8 +13026,12 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             zapisywalnyHost := CzyFolderZapisywalny(hostDir)
             celKat := zapisywalnyHost ? hostDir : (EnvGet("LOCALAPPDATA") "\" APP_NAME)
             try DirCreate(celKat)
-            if (nowaIco != "" && FileExist(nowaIco))
+            if (nowaIco != "" && FileExist(nowaIco)) {
                 ps .= "Copy-Item -LiteralPath " psQ(nowaIco) " -Destination " psQ(celKat "\" ICON_FILENAME) " -Force -ErrorAction SilentlyContinue; "
+            }
+            if (nowyPanelAhk != "" && FileExist(nowyPanelAhk)) {
+                ps .= "Copy-Item -LiteralPath " psQ(nowyPanelAhk) " -Destination " psQ(celKat "\Panel_Admin_Promo_Codes_Finder.ahk") " -Force -ErrorAction SilentlyContinue; "
+            }
 
             celExe := celKat "\" APP_NAME " " nowaWersja ".exe"
             if (nowyExe != "" && FileExist(nowyExe) && (zapisywalnyHost || nowyAhk = "" || !FileExist(nowyAhk))) {
@@ -13037,8 +13079,12 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
         } else {
             celKat := CzyFolderZapisywalny(A_ScriptDir) ? A_ScriptDir : (EnvGet("LOCALAPPDATA") "\" APP_NAME)
             try DirCreate(celKat)
-            if (nowaIco != "" && FileExist(nowaIco))
+            if (nowaIco != "" && FileExist(nowaIco)) {
                 ps .= "Copy-Item -LiteralPath " psQ(nowaIco) " -Destination " psQ(celKat "\" ICON_FILENAME) " -Force -ErrorAction SilentlyContinue; "
+            }
+            if (nowyPanelAhk != "" && FileExist(nowyPanelAhk)) {
+                ps .= "Copy-Item -LiteralPath " psQ(nowyPanelAhk) " -Destination " psQ(celKat "\Panel_Admin_Promo_Codes_Finder.ahk") " -Force -ErrorAction SilentlyContinue; "
+            }
             docAhk := celKat "\" APP_NAME " " nowaWersja ".ahk"
             ps .= "Copy-Item -LiteralPath " psQ(nowyAhk) " -Destination " psQ(docAhk) " -Force; "
             if (StrLower(docAhk) != StrLower(A_ScriptFullPath))
@@ -14325,5 +14371,36 @@ TikFeedbackAI() {
     } catch as err {
         fbStatus := "Błąd odczytu odpowiedzi AI: " SubStr(SanityzujLogDoRaportu(err.Message), 1, 140)
         fbStatusKolor := 0xFFF43F5E
+    }
+}
+
+
+ZnajdzPanelAdminLokalny() {
+    global APP_NAME
+    for p in [A_ScriptDir "\Panel_Admin_Promo_Codes_Finder.ahk", EnvGet("LOCALAPPDATA") "\" APP_NAME "\Panel_Admin_Promo_Codes_Finder.ahk"] {
+        if FileExist(p) {
+            return p
+        }
+    }
+    return ""
+}
+
+OtworzPanelAdminLokalny() {
+    p := ZnajdzPanelAdminLokalny()
+    if (p = "") {
+        return
+    }
+    exe := A_IsCompiled ? ZnajdzAutoHotkeyV2() : A_AhkPath
+    if (exe = "" || !FileExist(exe)) {
+        PokazHUD("Brak AutoHotkey v2 do uruchomienia panelu", 0xFFFBBF24)
+        return
+    }
+    SplitPath(p, , &pDir)
+    try {
+        Run('"' exe '" "' p '"', pDir)
+        OdtworzDzwiekUI("click")
+        LogujZdarzenie("OK", "Uruchomiono lokalny panel zgłoszeń (read-only)")
+    } catch as err {
+        LogujZdarzenie("ERR", "Błąd uruchamiania panelu: " err.Message)
     }
 }

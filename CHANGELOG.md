@@ -2,6 +2,12 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.8.5 (2026-12-31)
+### Ulepszenia lokalnego Auto-Updatera i obsługa dodatkowych modułów
+- Poprawiono wykrywanie i wybieranie paczek lokalnych w `SkanujLokalnePaczkiAktualizacji()` (w tym priorytet pakietów lokalnych o tej samej wersji oraz zabezpieczenie przed ponowną instalacją w pętli).
+- Wzmocniono `CzyPasujeDoPaczkiAplikacji()` i `ZastosujAktualizacjeZPliku()` tak, aby podczas rozpakowywania ZIP-ów zawsze trafiały wyłącznie na główny plik aplikacji (`Promo Codes Finder X.Y.Z.ahk`).
+- Paczka publiczna na GitHubie pozostaje w 100% czysta (**7 plików** wraz z ikoną `promo_codes_finder.ico`; w `Ustaw_Folder_Update.bat` przykład `2.9.0.zip`).
+
 ## v2.8.0 (2026-12-30)
 ### Czysty 3-zakładkowy hub *„Asystent i Pomoc”* (zero funkcji dev, zero IP, zero telemetrii)
 - Rozbudowano modal GDI+ Liquid Glass Bento (**`Asystent / Zgłoś`**) do **3 przejrzystych zakładek dla użytkownika publicznego** (bez zakładek deweloperskich, bez podglądu kodu i bez funkcji transferu):
