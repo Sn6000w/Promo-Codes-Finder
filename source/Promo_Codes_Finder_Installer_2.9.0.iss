@@ -1,10 +1,10 @@
-﻿; Inno Setup Script — Promo Codes Finder 2.8.5
+﻿; Inno Setup Script — Promo Codes Finder 2.9.0
 ; Kompilacja: kliknij prawym -> Compile (lub uruchom Zbuduj_EXE_i_Instalator.bat)
 
 #define MyAppName "Promo Codes Finder"
-#define MyAppVersion "2.8.5"
+#define MyAppVersion "2.9.0"
 #define MyAppPublisher "Promo Codes Finder"
-#define MyAppExeName "Promo Codes Finder 2.8.5.exe"
+#define MyAppExeName "Promo Codes Finder 2.9.0.exe"
 
 [Setup]
 AppId={{C4A81E92-7B3F-4F21-9A63-5E8120B4D719}

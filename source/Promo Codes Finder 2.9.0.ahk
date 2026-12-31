@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.8.5"
+APP_VERSION := "2.9.0"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
 GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
@@ -565,14 +565,17 @@ SprawdzIAutoWypakujZZip() {
 
     znalezionyZip := ""
     najCzas := ""
+    najAdmin := false
     for kat in szukKaty {
         if !DirExist(kat) {
             continue
         }
         Loop Files, kat "\Promo Codes Finder " APP_VERSION "*.zip" {
-            if (StrCompare(A_LoopFileTimeModified, najCzas) > 0) {
+            isAdm := CzyPaczkaAdmin(A_LoopFileName)
+            if ((isAdm && !najAdmin) || (isAdm = najAdmin && StrCompare(A_LoopFileTimeModified, najCzas) > 0)) {
                 najCzas := A_LoopFileTimeModified
                 znalezionyZip := A_LoopFileFullPath
+                najAdmin := isAdm
             }
         }
     }
@@ -8147,7 +8150,8 @@ OdswiezMenuTray() {
     (optUpdateZrodlo = "github") ? A_TrayMenu.Check(menuUpdSrc) : A_TrayMenu.Uncheck(menuUpdSrc)
     optAutostart ? A_TrayMenu.Check(menuAutostart) : A_TrayMenu.Uncheck(menuAutostart)
     updTag := (optUpdateZrodlo = "github") ? "GH" : "ZIP"
-    tip := APP_TITLE " • " updTag " • Kody: " listaKodow.Length
+    edTag := (ZnajdzPanelAdminLokalny() != "") ? " • Admin" : ""
+    tip := APP_TITLE edTag " • " updTag " • Kody: " listaKodow.Length
     A_IconTip := SubStr(tip, 1, 125)
 }
 
@@ -12667,9 +12671,10 @@ WykonajSkanAktualizacji(recznie := false) {
         if recznie {
             updAnimTryb := "done", updAnimT := 0.0
             OdtworzDzwiekUI("preset")
-            LogujZdarzenie("OK", "Aktualizacje lokalne: masz już najnowszą wersję (" APP_NAME " " APP_VERSION ")")
-            UstawStatusBazy("Masz już najnowszą wersję • " APP_VERSION, pal.autoAccent)
-            PokazHUD("Masz najnowszą wersję (" APP_VERSION ")", pal.autoAccent)
+            edLbl := (ZnajdzPanelAdminLokalny() != "") ? " (Admin)" : ""
+            LogujZdarzenie("OK", "Aktualizacje lokalne: masz już najnowszą wersję (" APP_NAME " " APP_VERSION edLbl ")")
+            UstawStatusBazy("Masz już najnowszą wersję • " APP_VERSION edLbl, pal.autoAccent)
+            PokazHUD("Masz najnowszą wersję (" APP_VERSION edLbl ")", pal.autoAccent)
         } else {
             updAnimTryb := ""
         }
@@ -12690,10 +12695,11 @@ WykonajSkanAktualizacji(recznie := false) {
 
     updOczekujacyPlik := najnowszyPlik
     updOczekujacaWersja := najnowszaWersja
+    candEd := CzyPaczkaAdmin(najnowszyPlik) ? " (Admin)" : ""
     OdtworzDzwiekUI("update")
-    LogujZdarzenie("OK", "Znaleziono aktualizację " APP_NAME " " najnowszaWersja " — uruchamiam instalację...")
-    UstawStatusBazy("Znaleziono " najnowszaWersja " — przygotowywanie aktualizacji...", pal.autoAccent)
-    PokazHUD("Aktualizowanie do " najnowszaWersja "...", pal.accent2)
+    LogujZdarzenie("OK", "Znaleziono aktualizację " APP_NAME " " najnowszaWersja candEd " — uruchamiam instalację...")
+    UstawStatusBazy("Znaleziono " najnowszaWersja candEd " — przygotowywanie aktualizacji...", pal.autoAccent)
+    PokazHUD("Aktualizowanie do " najnowszaWersja candEd "...", pal.accent2)
 
     if (oknoOtwarte && !oknoZminimalizowane) {
         updAnimTryb := "found", updAnimT := 0.0

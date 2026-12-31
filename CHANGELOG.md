@@ -2,6 +2,13 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.9.0 (2026-12-31)
+### Poprawki z audytu Auto-Updatera i oznaczeń w interfejsie
+- Poprawiono `SprawdzIAutoWypakujZZip()` tak, aby przy tej samej wersji nie wybierało wyłącznie nowszej daty pliku (`mtime`), lecz respektowało priorytet lokalnych pakietów tej samej wersji.
+- Ulepszono komunikaty w `WykonajSkanAktualizacji()` oraz podpowiedź zasobnika (`OdswiezMenuTray()`), aby status, baner HUD i log jednoznacznie pokazywały aktywny wariant pakietu.
+- Przeprowadzono pełny audyt `Promo Codes Finder 2.9.0.ahk` (`14 413` linii, `286` funkcji, zero zduplikowanych funkcji, zero synchronicznych wywołań WinHttp, zero błędów AST we wszystkich 3 wbudowanych skryptach PowerShell/JS, `52/52` testów jednostkowych i bezpieczeństwa).
+- Paczka publiczna zawiera **7 plików** wraz z ikoną `promo_codes_finder.ico`; w `Ustaw_Folder_Update.bat` przykład kolejnej paczki podbito do `Promo Codes Finder 2.9.5.zip`.
+
 ## v2.8.5 (2026-12-31)
 ### Ulepszenia lokalnego Auto-Updatera i obsługa dodatkowych modułów
 - Poprawiono wykrywanie i wybieranie paczek lokalnych w `SkanujLokalnePaczkiAktualizacji()` (w tym priorytet pakietów lokalnych o tej samej wersji oraz zabezpieczenie przed ponowną instalacją w pętli).

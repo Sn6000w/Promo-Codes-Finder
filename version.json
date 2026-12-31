@@ -1,8 +1,8 @@
 {
-  "version": "2.8.5",
-  "tag": "v2.8.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.8.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.8.5.ahk",
-  "sha256": "0db9aae9839bc96668d799f9dc09e6b3cdc02e81b56fcae99a6f44871fec583e",
-  "changelog": "v2.8.5: Ulepszony lokalny Auto-Updater (poprawna obsluga dodatkowych lokalnych wtyczek i priorytet paczek o tej samej wersji oraz zabezpieczenie przed pomyleniem glownego skryptu aplikacji). Paczka publiczna zawiera 7 plikow wraz z ikona promo_codes_finder.ico — bez zadnych plikow deweloperskich ani telemetrii."
+  "version": "2.9.0",
+  "tag": "v2.9.0",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.9.0.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.9.0.ahk",
+  "sha256": "69f1e22a7f642ef8dec52e8dca0b2ba36b83491f15c31c8bbe4dee8975652621",
+  "changelog": "v2.9.0: Pelny audyt i poprawki lokalnego Auto-Updatera (priorytet pakietow lokalnych tej samej wersji rowniez w auto-wypakowywaniu z ZIP oraz czytelne oznaczanie aktywnej edycji w pasku statusu, HUD, logach i zasobniku). Paczka publiczna zawiera 7 plikow wraz z ikona promo_codes_finder.ico — bez funkcji deweloperskich i bez telemetrii."
 }
