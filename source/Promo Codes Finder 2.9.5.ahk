@@ -4,7 +4,7 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.9.0"
+APP_VERSION := "2.9.5"
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
 GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
@@ -445,7 +445,7 @@ animHover := Map(
     "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnNewsletter", 0.0, "btnAiConfig", 0.0,
     "navDeep", 0.0, "navAutoUpd", 0.0,
     "btnMin", 0.0, "btnMax", 0.0, "btnCloseBg", 0.0, "btnKill", 0.0,
-    "btnHelpReport", 0.0, "btnGhProfile", 0.0, "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
+    "btnAdminPanel", 0.0, "btnHelpReport", 0.0, "btnGhProfile", 0.0, "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
     "btnClear", 0.0, "btnSearch", 0.0, "btnVerifyAll", 0.0,
     "store1", 0.0, "store2", 0.0, "store3", 0.0, "store4", 0.0,
     "store5", 0.0, "store6", 0.0, "store7", 0.0, "store8", 0.0,
@@ -9650,6 +9650,7 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
         case "btnMax":        PrzelaczMaksymalizacjeOkna()
         case "btnCloseBg":    SchowajDoTla(false)
         case "btnKill":       ZabijProcesNatychmiast(false)
+        case "btnAdminPanel": OtworzPanelAdminLokalny()
         case "btnHelpReport": OtworzModalFeedback()
         case "btnGhProfile":  OtworzProfilGitHub()
         case "btnUpdateSrc":  PrzelaczZrodloAktualizacji()
@@ -9931,8 +9932,11 @@ ObliczUkladUI(cw, ch) {
     ghProfX := updSrcX - 6 - ghProfW
     helpW := 112
     helpX := ghProfX - 6 - helpW
+    jestAdminUi := (ZnajdzPanelAdminLokalny() != "")
+    adminW := jestAdminUi ? 70 : 0
+    adminX := jestAdminUi ? (helpX - 6 - adminW) : helpX
     stTxtX := stX + 30
-    stTxtW := Max(140, helpX - stTxtX - 10)
+    stTxtW := Max(140, (jestAdminUi ? adminX : helpX) - stTxtX - 10)
 
     footY := uiH - 20
     conH := Clamp(Round(uiH * 0.145), 104, 134)
@@ -10002,7 +10006,7 @@ ObliczUkladUI(cw, ch) {
         brandX: brandX, verX: verX, motywX: motywX, motywW: motywW, motywEditX: motywEditX, motywEditW: motywEditW,
         navX: navX, navW: navW, navX1: navX1, navX2: navX2, navX3: navX3, navX4: navX4, navItemW: navItemW, navW4: navW4,
         minX: minX, maxX: maxX, closeX: closeX, killX: killX, btnW: btnW, killW: killW,
-        stX: stX, stY: stY, stW: stW, stH: stH, stTxtX: stTxtX, stTxtW: stTxtW, helpX: helpX, helpW: helpW, ghProfX: ghProfX, ghProfW: ghProfW, updSrcX: updSrcX, updSrcW: updSrcW, updDirX: updDirX, updX: updX, updW: updW,
+        stX: stX, stY: stY, stW: stW, stH: stH, stTxtX: stTxtX, stTxtW: stTxtW, jestAdmin: jestAdminUi, adminX: adminX, adminW: adminW, helpX: helpX, helpW: helpW, ghProfX: ghProfX, ghProfW: ghProfW, updSrcX: updSrcX, updSrcW: updSrcW, updDirX: updDirX, updX: updX, updW: updW,
         topMainY: topMainY, mainH: mainH, leftX: leftX, leftW: leftW, rightX: rightX, rightW: rightW,
         srX: srX, srY: srY, srW: srW, srH: srH, srInX: srInX, srInW: srInW,
         srBoxX: srBoxX, srBoxY: srBoxY, srBoxW: srBoxW, srClrX: srClrX,
@@ -10054,6 +10058,9 @@ ObliczUkladUI(cw, ch) {
     for i, oid in optIds {
         ox := srInX + (i - 1) * (optW + optGap)
         hbs.Push({ id: oid, x: ox, y: optRowY, w: optW, h: 26 })
+    }
+    if jestAdminUi {
+        hbs.Push({ id: "btnAdminPanel", x: adminX, y: 59, w: adminW, h: 24 })
     }
     hitboxes := hbs
 
@@ -10442,6 +10449,14 @@ RenderUI(trybSzybki := false) {
         WypelnijKolo(pG, ui.stX + 14 - 2.2 * pulse, ui.stY + 11 - 2.2 * pulse, 8 + 4.4 * pulse, (Round(48 + 60 * pulse) << 24) | (animStatusKolor & 0xFFFFFF))
         WypelnijKolo(pG, ui.stX + 14, ui.stY + 11, 8, animStatusKolor)
         RysujTekst(pG, bazaStatusTekst, ui.stTxtX, ui.stY + (1.0 - stEased) * 4.0, ui.stTxtW, ui.stH, czcionki["pillNorm"], (Round(75 + 180 * stEased) << 24) | 0xF1F5F9, formaty["leftM"])
+
+        if ui.jestAdmin {
+            hAdm := animHover["btnAdminPanel"], lAdm := -1.2 * hAdm
+            RysujZaokraglonyRect(pG, ui.adminX, 59 + lAdm, ui.adminW, 24, 12,
+                MieszajKolor(0x90231A4A, (0xC6 << 24) | (pal.accent2 & 0xFFFFFF), hAdm), MieszajKolor((0x96 << 24) | (pal.accent1 & 0xFFFFFF), 0xF0FFFFFF, hAdm), 1.0)
+            WypelnijKolo(pG, ui.adminX + 9, 68 + lAdm, 6, pal.accent2)
+            RysujTekst(pG, "Admin", ui.adminX + 16, 59 + lAdm, ui.adminW - 20, 24, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        }
 
         hHp := animHover["btnHelpReport"], lHp := -1.2 * hHp
         RysujZaokraglonyRect(pG, ui.helpX, 59 + lHp, ui.helpW, 24, 12,
@@ -14395,6 +14410,15 @@ OtworzPanelAdminLokalny() {
     p := ZnajdzPanelAdminLokalny()
     if (p = "") {
         return
+    }
+    try {
+        hwndAdm := WinExist("Promo Codes Finder — Lokalny Panel Zgłoszeń ahk_class AutoHotkeyGUI")
+        if hwndAdm {
+            WinRestore(hwndAdm)
+            WinActivate(hwndAdm)
+            OdtworzDzwiekUI("click")
+            return
+        }
     }
     exe := A_IsCompiled ? ZnajdzAutoHotkeyV2() : A_AhkPath
     if (exe = "" || !FileExist(exe)) {

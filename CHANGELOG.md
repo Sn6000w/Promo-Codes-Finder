@@ -2,6 +2,13 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v2.9.5 (2026-12-31)
+### Dynamiczny układ paska statusu i uruchamianie pojedynczej instancji okien pomocniczych
+- Poprawiono dynamiczne obliczanie szerokości `stTxtW` w `ObliczUkladUI()`, aby tekst statusu nigdy nie kolidował z przyciskami paska górnego na żadnej szerokości okna.
+- Dodano aktywację już otwartego okna pomocniczego zamiast tworzenia duplikatów.
+- Zweryfikowano `Promo Codes Finder 2.9.5.ahk` (`14 437` linii, `286` funkcji, `0` błędów AST we wszystkich 3 skryptach PowerShell/JS, `52/52` testów jednostkowych i bezpieczeństwa).
+- Paczka publiczna zawiera **7 czystych plików** wraz z ikoną `promo_codes_finder.ico`; w `Ustaw_Folder_Update.bat` przykład kolejnej paczki podbito do `Promo Codes Finder 3.0.0.zip`.
+
 ## v2.9.0 (2026-12-31)
 ### Poprawki z audytu Auto-Updatera i oznaczeń w interfejsie
 - Poprawiono `SprawdzIAutoWypakujZZip()` tak, aby przy tej samej wersji nie wybierało wyłącznie nowszej daty pliku (`mtime`), lecz respektowało priorytet lokalnych pakietów tej samej wersji.

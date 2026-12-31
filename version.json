@@ -1,8 +1,8 @@
 {
-  "version": "2.9.0",
-  "tag": "v2.9.0",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.9.0.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.9.0.ahk",
-  "sha256": "69f1e22a7f642ef8dec52e8dca0b2ba36b83491f15c31c8bbe4dee8975652621",
-  "changelog": "v2.9.0: Pelny audyt i poprawki lokalnego Auto-Updatera (priorytet pakietow lokalnych tej samej wersji rowniez w auto-wypakowywaniu z ZIP oraz czytelne oznaczanie aktywnej edycji w pasku statusu, HUD, logach i zasobniku). Paczka publiczna zawiera 7 plikow wraz z ikona promo_codes_finder.ico — bez funkcji deweloperskich i bez telemetrii."
+  "version": "2.9.5",
+  "tag": "v2.9.5",
+  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.9.5.zip",
+  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.9.5.ahk",
+  "sha256": "5ae45641af820ddafc0e25c796387b52b0c14a7fc7f4f88edb506fb00c72e463",
+  "changelog": "v2.9.5: Ulepszony pasek statusu GDI+ (dynamiczny uklad przyciskow i ochrona przed uruchamianiem duplikatow okien pomocniczych). Paczka publiczna zawiera 7 czystych plikow wraz z ikona promo_codes_finder.ico — bez funkcji deweloperskich i bez telemetrii."
 }
