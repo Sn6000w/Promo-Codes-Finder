@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Odinstalowywanie Promo Codes Finder 2.9.5
+title Odinstalowywanie Promo Codes Finder 3.0.0
 
 echo Zamykanie Promo Codes Finder...
 taskkill /FI "WINDOWTITLE eq Promo Codes Finder*" >nul 2>&1
@@ -32,6 +32,7 @@ if /I "%SELF_DIR%"=="%APP_DIR%" (
     exit /b 0
 ) else (
     if exist "%APP_DIR%" rmdir /S /Q "%APP_DIR%" >nul 2>&1
+if exist "%LocalAppData%\Programs\Promo Codes Finder" rmdir /S /Q "%LocalAppData%\Programs\Promo Codes Finder" >nul 2>&1
 )
 
 echo.

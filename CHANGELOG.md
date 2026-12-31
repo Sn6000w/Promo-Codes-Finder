@@ -2,11 +2,24 @@
 
 Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
+## v3.0.0 (2027-01-01)
+### Pełny audyt kodu, czystsza wersja publiczna, poprawki AI / Newslettera / Instalatora
+- **Naprawy krytyczne i stabilność:**
+  - `ObsluzKlikModala()`: dodano brakujące deklaracje `global nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor, poleNlUrl, poleNlCode` (naprawia `UnsetError` w oknie *Newsletter i E-mail*).
+  - `ZastosujAktualizacjeZPliku()`: obsługa paczek `.exe`-only przy uruchomieniu z nieskompilowanego `.ahk` oraz usunięcie ryzyka pętli aktualizacji tego samego numeru wersji.
+  - Bezpieczeństwo plików tymczasowych: kasowanie `jobs.json` / `nl_jobs.json` w `catch` przy błędzie `Run()`, zatrzymywanie `TikFeedbackAI` / `TikNewsletterFill` w `PosprzatajGrafike()` oraz czyszczenie `PCF_Newsletter_*` w `PosprzatajSmieciPoUpdate()`.
+  - `newsletter_fill.ps1`: filtr stop-słów w `$JsNlScanWelcomeCode` (brak fałszywych trafień typu `JEST`, `ZOSTANIE`, `EXPIRES`) oraz prawdziwa walidacja JSON `id` w `Send-NlCdp`.
+  - `worker.ps1` `Invoke-AiJson`: rzeczywisty retry bez `think: false` przy `HTTP 400`, fallback odczytu z `message.thinking`, obsługa `[::1]` oraz aktualizacja `openrouter` na `google/gemini-3.5-flash-lite`.
+  - Walidacja URL/portu (`1..65535`), maskowanie `C:/Users/...`, `CzyBezpiecznyPublicznyUrl` i `\Q...\E` w `PrzetworzOdpowiedzAI()`, unikalne nazwy raportów JSON (`_A_MSec`), usunięta martwa funkcja `KodujBase64UTF16()`.
+- **Czysta wersja publiczna:** usunięto zbędne odwołania pomocnicze z publicznego kodu źródłowego i `Zainstaluj_Promo_Codes_Finder.bat` — paczka na GitHubie zawiera 7 w pełni czystych plików.
+- **Lista zmian w aplikacji:** nowa pozycja w menu zasobnika *„Lista zmian (wszystkie wydania GitHub)...”* pokazuje historię wszystkich wydań `v2.0.5 → v3.0.0`.
+- **Instalator `.iss` i dokumentacja:** poprawiono `UsunKatalogiTmpPoMaski` (`GetTempDir()` zamiast `{tmp}`), odświeżono `assets/pipeline.png` (`v3.0.0`, `CNG SHA-256`, dokładny opis CDP) i `README.md`.
+
 ## v2.9.5 (2026-12-31)
 ### Dynamiczny układ paska statusu i uruchamianie pojedynczej instancji okien pomocniczych
 - Poprawiono dynamiczne obliczanie szerokości `stTxtW` w `ObliczUkladUI()`, aby tekst statusu nigdy nie kolidował z przyciskami paska górnego na żadnej szerokości okna.
 - Dodano aktywację już otwartego okna pomocniczego zamiast tworzenia duplikatów.
-- Zweryfikowano `Promo Codes Finder 2.9.5.ahk` (`14 437` linii, `286` funkcji, `0` błędów AST we wszystkich 3 skryptach PowerShell/JS, `52/52` testów jednostkowych i bezpieczeństwa).
+- Zweryfikowano `Promo Codes Finder 2.9.5.ahk` (`14 436` linii, `286` funkcji, `0` błędów AST we wszystkich 3 skryptach PowerShell, `52/52` testów jednostkowych i bezpieczeństwa).
 - Paczka publiczna zawiera **7 czystych plików** wraz z ikoną `promo_codes_finder.ico`; w `Ustaw_Folder_Update.bat` przykład kolejnej paczki podbito do `Promo Codes Finder 3.0.0.zip`.
 
 ## v2.9.0 (2026-12-31)
@@ -52,7 +65,7 @@ Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
 
 ## v2.6.5 (2026-12-30)
 ### Naprawa krytyczna Ollama (`qwen3.5:4b` / `qwen3.5:9b`), błędów HTTP 400/404 i domen siostrzanych
-- **Ollama `think: false` + `num_ctx: 8192`:** modele rozumujące (`qwen3.5:4b` / `qwen3.5:9b`) bez flagi `think: false` zwracały pusty `message.content` (cały budżet tokenów trafiał do `message.thinking`) — dodano `think: false` oraz `num_ctx: 8192` w `WyslijZapytanieAiSurowe()` i `worker.ps1` `Invoke-AiJson` (+ automatyczny retry bez `think` dla starszych modeli oraz fallback odczytu JSON z `thinking`).
+- **Ollama `think: false` + `num_ctx: 8192`:** modele rozumujące (`qwen3.5:4b` / `qwen3.5:9b`) bez flagi `think: false` zwracały pusty `message.content` (cały budżet tokenów trafiał do `message.thinking`) — dodano `think: false` oraz `num_ctx: 8192` w `WyslijZapytanieAiSurowe()` i `worker.ps1` `Invoke-AiJson` *(retry bez `think` i fallback z `thinking` w `worker.ps1` uzupełnione w `v3.0.0`)*.
 - **Eliminacja fałszywego „zwrócił 404” przy `HTTP 400 context length`:** `SprawdzAktywneZadaniaAI()` i `TikTestuAI()` nie traktują już słowa `"model"` w komunikacie błędu długości kontekstu jako brakującego modelu. Zamiast tego automatycznie **skracają partię do 45% i ponawiają analizę** (`ctxRetried`), a log pokazuje realny kod HTTP (np. `HTTP 400`).
 - **Bezpieczne porcjowanie korpusu dla Ollama:** zmniejszono rozmiar partii z `18 000 zn. × 1` do **`6 500 zn. × 3`** (max **`2 200 zn./stronę`** z priorytetem linii `[JSON_KOD]` / `[ATTR_KOD]` / `%` / `zł` / `kod`).
 - **`TikProbeOllama()`:** sprawdza przy starcie, czy zapisany model Ollama faktycznie istnieje w `/api/tags`.
@@ -106,8 +119,8 @@ Wszystkie kolejne wersje projektu są podbijane ściśle co `+0.0.5`.
   - `ZainstalujAktualizacje()` (`apply_update.ps1`): wszystkie 4 wywołania `[System.IO.File]::SetAttributes(...)` zabezpieczono blokami `try {} catch {}` (zablokowany stary `.pcf_core.ahk` nie przerywa aktualizacji).
 - **Porządki i niezawodność skryptów:**
   - `ZbudujSkryptHarvestCDP()` i `ZbudujSkryptWeryfikacjiPS()`: usunięto **1 319** zbędnych wyrażeń warunkowych `((1) ? "\`n" : "")` (plik `.ahk` zmniejszony o ponad `20 KB` bez zmiany logiki).
-  - `OdinstalujAplikacje()` oraz `Odinstaluj_Promo_Codes_Finder.bat`: poprawiono cytowanie `cmd /c` (pojedyncze cudzysłowy zewnętrzne) i zastąpiono `timeout /t 2` poleceniem `ping -n 3 127.0.0.1 >nul` (działa niezawodnie również przy przekierowanym wejściu).
-  - `Promo_Codes_Finder_Installer_2.4.0.iss`: zastąpiono nieskuteczny wildcard w `DelTree('{tmp}\PCF_*')` procedurą `UsunKatalogiTmpPoMaski` (`FindFirst` / `FindNext` / `FindClose`) i usunięto nieużywaną zmienną `ResultCode`.
+  - `OdinstalujAplikacjeZGUI()` oraz `Odinstaluj_Promo_Codes_Finder.bat`: poprawiono cytowanie `cmd /c` (podwójne cudzysłowy zewnętrzne) i zastąpiono `timeout /t 2` poleceniem `ping -n 3 127.0.0.1 >nul` (działa niezawodnie również przy przekierowanym wejściu).
+  - `Promo_Codes_Finder_Installer_2.4.0.iss`: wprowadzono procedurę `UsunKatalogiTmpPoMaski` (`FindFirst` / `FindNext` / `FindClose`; w `v3.0.0` poprawiona na `GetTempDir()`) i usunięto nieużywaną zmienną `ResultCode`.
 - **Repozytorium GitHub:**
   - Uzupełniono zweryfikowaną sumę **`sha256`** w `version.json`.
   - Zaktualizowano `assets/pipeline.png` (usunięto nieaktualną etykietę CI, zastąpiono opisem `Natywny bcrypt SHA-256` i `Kod bez Base64`) oraz `assets/badges/version.png` na `v2.4.0`.

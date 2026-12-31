@@ -4,7 +4,7 @@
 
 <br/><br/>
 
-<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v2.9.5" height="32"/></a>
+<a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/version.png" alt="Wersja v3.0.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/windows.png" alt="Windows 10 / 11" height="32"/></a>
 <a href="https://www.autohotkey.com/"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/autohotkey.png" alt="AutoHotkey v2.0" height="32"/></a>
 <a href="https://github.com/Sn6000w/Promo-Codes-Finder/releases"><img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/badges/releases.png" alt="GitHub Releases" height="32"/></a>
@@ -31,15 +31,15 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 ---
 
-## Jak działa silnik v2.9.5?
+## Jak działa silnik v3.0.0?
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v2.9.5" width="100%"/>
+  <img src="https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/assets/pipeline.png" alt="Architektura silnika Promo Codes Finder v3.0.0" width="100%"/>
 </p>
 
 ## Co potrafi aplikacja?
 
-- **Natychmiastowe wyszukiwanie bez klucza API** — działa od razu po uruchomieniu (silnik hybrydowy: **Bing RSS** bez Base64 `ck/a`, **DuckDuckGo Lite**, cache mapy **`rabatarnia.pl/sitemap.xml`**, **`wskoczpokase.pl`**, **`dontpayfull.com`**, oficjalne podstrony sklepu i opcjonalny **Harvester CDP** omijający Cloudflare).
+- **Natychmiastowe wyszukiwanie bez klucza API** — działa od razu po uruchomieniu (silnik hybrydowy: **Bing RSS** bez Base64 `ck/a`, **DuckDuckGo Lite**, cache mapy **`rabatarnia.pl/sitemap.xml`**, **`wskoczpokase.pl`**, **`dontpayfull.com`**, oficjalne podstrony sklepu i opcjonalny **Harvester CDP** obsługujący strony SPA i dynamiczny JS).
 - **5-warstwowa ekstrakcja do 1,6 MB HTML** — czyta standardowy JSON, **Next.js RSC escaped JSON** (z datą `expiresAt` i statusem `active`), opisy **JSON-LD**, atrybuty `data-copy-code*` oraz tagi `<code>` / `<kbd>` / `.coupon-code` wraz z kontekstem dat ważności.
 - **Opcjonalne wsparcie AI (Gemini / Groq / OpenAI / OpenRouter / Ollama)** — jeśli dodasz klucz API (lub uruchomisz lokalne Ollama), AI działa równolegle z ekstraktorem: wyszukuje dodatkowe źródła przez Google Search Grounding, wzbogaca opisy i warunki, a w razie błędu HTTP `404`/`400` samonaprawia wybór modelu.
 - **Deterministyczny Strażnik Anty-Halucynacyjny** — odrzuca kody spoza źródła, maski `***` / `…`, wygasłe daty PL/EN/ISO oraz sufiksy dat w nazwach polskich kodów (`-DDMMYY` / `-DDMM`), łączy duplikaty i scala warunki (min. kwota, liczba produktów, kategoria, aplikacja, newsletter).
@@ -47,7 +47,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 - **Interfejs GDI+ Liquid Glass Bento (60–144 FPS)** — 5 motywów (*Aurora*, *Emerald*, *Crimson*, *Arctic*, *Własny*) z Kreatorem własnego motywu, dźwięki UI syntetyzowane w pamięci RAM (`waveOut`) i Konsola zdarzeń.
 - **Czysty 3-zakładkowy hub *„Asystent i Pomoc”* (zero zbierania IP, zero telemetrii, zero funkcji dev)** — **`Asystent / Zgłoś`** zawiera zakładki **`✦ Asystent`** (pomoc Twojego AI/Ollama w zrozumieniu reguł kuponów), **`Diagnoza`** (lokalny test środowiska i przeglądarki CDP) oraz **`Zgłoś błąd / pomysł`** (wstępnie wypełniony formularz **GitHub Issues** z pełnym podglądem przed kliknięciem Submit i opcjonalnym logiem oczyszczonym z sekretów domyślnie `WYŁ.`).
 - **Stały, zweryfikowany Auto-Updater i połączenie z GitHub** — fabrycznie zablokowany na oficjalne repozytorium **`Sn6000w/Promo-Codes-Finder`** (bez możliwości podmiany linku w UI ani rejestrze), ze skrótem do profilu **`↗ Sn6000w`**, sprawdzaniem sumy **SHA-256**, ochroną **Zip-Slip / Zip-Bomb** oraz skanem lokalnego folderu `Pobrane`.
-- **Czysta instalacja i zero zewnętrznych zależności** — zero Pythona; instaluje się w `%LocalAppData%\Promo Codes Finder` z jednym skrótem na Pulpicie.
+- **Czysta instalacja i zero zewnętrznych zależności** — zero Pythona; `Zainstaluj_Promo_Codes_Finder.bat` instaluje się w `%LocalAppData%\Promo Codes Finder` (instalator Inno Setup w `%LocalAppData%\Programs\Promo Codes Finder`) z jednym skrótem na Pulpicie.
 
 ---
 
@@ -58,7 +58,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 | **Wbudowany silnik** *(domyślnie)* | Bing RSS + DDG + sitemap + CDP | — | **Nie wymaga klucza API**, działa natychmiast |
 | **Gemini** *(opcjonalnie)* | Google Search Grounding | Tak | Darmowy klucz w Google AI Studio, najwyższe pokrycie |
 | **Groq** *(opcjonalnie)* | — | Tak | Darmowy klucz, bardzo szybka ekstrakcja |
-| **OpenAI** *(opcjonalnie)* | — | Tak | Pełna obsługa `json_object` (`gpt-4.1` / `gpt-4o`) |
+| **OpenAI** *(opcjonalnie)* | — | Tak | Pełna obsługa `json_object` (`gpt-4o-mini` / `gpt-4.1-mini` / `gpt-4.1`) |
 | **OpenRouter** *(opcjonalnie)* | — | Tak | Wiele modeli przez jeden klucz API |
 | **Ollama** *(lokalne)* | — | Tak (auto-detekcja) | 100% offline, bez klucza API |
 | **Własny endpoint** | — | Tak | Dowolne HTTPS API zgodne z `/chat/completions` |
@@ -103,7 +103,7 @@ Czysty AutoHotkey v2.0 + wbudowany PowerShell — **działa od razu bez klucza A
 
 1. Zainstaluj **[AutoHotkey v2.0](https://www.autohotkey.com/)** (i opcjonalnie **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**).
 2. Rozpakuj paczkę i uruchom **`Zbuduj_EXE_i_Instalator.bat`** (automatycznie wykrywa `Ahk2Exe.exe`, `AutoHotkey64.exe` oraz lokalny plik `promo_codes_finder.ico`).
-3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 2.9.5.exe` oraz `Output\Promo_Codes_Finder_Setup_2.9.5.exe`.
+3. Gotowe pliki pojawią się w folderach `build\Promo Codes Finder 3.0.0.exe` oraz `Output\Promo_Codes_Finder_Setup_3.0.0.exe`.
 
 </details>
 
@@ -116,9 +116,9 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 7 plików (aplikacja,
 
 | Plik | Rola |
 | :--- | :--- |
-| `Promo Codes Finder 2.9.5.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
+| `Promo Codes Finder 3.0.0.ahk` | Główny kod aplikacji (AHK v2.0 + czytelny PowerShell CDP) |
 | `promo_codes_finder.ico` | Wielorozmiarowa ikona aplikacji (`16–256 px`, przezroczyste rogi) |
-| `Promo_Codes_Finder_Installer_2.9.5.iss` | Skrypt instalatora Inno Setup 6 (PL) |
+| `Promo_Codes_Finder_Installer_3.0.0.iss` | Skrypt instalatora Inno Setup 6 (PL) |
 | `Zbuduj_EXE_i_Instalator.bat` | Kompilacja EXE przez `Ahk2Exe` (z lokalną ikoną) + opcjonalnie `Setup.exe` |
 | `Zainstaluj_Promo_Codes_Finder.bat` | Instalacja do `%LocalAppData%\Promo Codes Finder` i skróty |
 | `Ustaw_Folder_Update.bat` | Wybór i zapis folderu aktualizacji w rejestrze |
@@ -135,7 +135,7 @@ Każde wydanie w zakładce **Releases** zawiera dokładnie 7 plików (aplikacja,
 
 <br/>
 
-**Nie.** Od wersji **v2.2.0** (i ulepszonego weryfikatora **v2.3.0**) wyszukiwanie działa od razu bez żadnego klucza — aplikacja sama pobiera i analizuje aktualne kody m.in. z `rabatarnia.pl`, `wskoczpokase.pl`, `dontpayfull.com`, Bing RSS, DuckDuckGo Lite i oficjalnych stron sklepów (oraz przez Harvester CDP przy blokadach Cloudflare). Klucz AI (np. darmowy Gemini) jest całkowicie opcjonalny i dodatkowo wzbogaca wyniki.
+**Nie.** Od wersji **v2.2.0** (i ulepszonego weryfikatora **v2.3.0**) wyszukiwanie działa od razu bez żadnego klucza — aplikacja sama pobiera i analizuje aktualne kody m.in. z `rabatarnia.pl`, `wskoczpokase.pl`, `dontpayfull.com`, Bing RSS, DuckDuckGo Lite i oficjalnych stron sklepów (oraz przez Harvester CDP dla stron dynamicznych SPA). Klucz AI (np. darmowy Gemini) jest całkowicie opcjonalny i dodatkowo wzbogaca wyniki.
 
 </details>
 

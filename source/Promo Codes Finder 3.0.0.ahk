@@ -4,7 +4,8 @@ Persistent(true)
 SetWinDelay 0
 
 APP_NAME := "Promo Codes Finder"
-APP_VERSION := "2.9.5"
+APP_VERSION := "3.0.0"
+APP_EDITION := ""
 GITHUB_REPO := "Sn6000w/Promo-Codes-Finder"
 GITHUB_PROFILE_URL := "https://github.com/Sn6000w"
 GITHUB_RELEASES_URL := "https://github.com/Sn6000w/Promo-Codes-Finder/releases"
@@ -289,12 +290,10 @@ A_TrayMenu.Add("Konfiguracja silnika AI...", (*) => OtworzKonfiguratorAI())
 A_TrayMenu.Add("Newsletter i e-mail...", (*) => OtworzModalNewsletter())
 A_TrayMenu.Add("Kreator własnego motywu...", (*) => OtworzKreatorMotywu())
 A_TrayMenu.Add("Asystent / Diagnoza / Zgłoś błąd...", (*) => OtworzModalFeedback("assistant"))
-if (ZnajdzPanelAdminLokalny() != "") {
-    A_TrayMenu.Add("Panel zgłoszeń (Admin — lokalny)...", (*) => OtworzPanelAdminLokalny())
-}
 A_TrayMenu.Add()
 A_TrayMenu.Add("Sprawdź aktualizacje", (*) => SprawdzAktualizacje(true))
 A_TrayMenu.Add("Otwórz profil GitHub (Sn6000w)", (*) => OtworzProfilGitHub())
+A_TrayMenu.Add("Lista zmian (wszystkie wydania GitHub)...", (*) => OtworzOknoChangelogPCF())
 A_TrayMenu.Add("Otwórz wydania na GitHub", (*) => OtworzWydaniaGitHub())
 A_TrayMenu.Add("Zmień folder aktualizacji", (*) => WybierzFolderAktualizacjiGUI())
 A_TrayMenu.Add("Napraw skróty (Pulpit / Menu Start)", (*) => NaprawSkrotyAplikacji())
@@ -442,10 +441,10 @@ animTgl := Map(
 )
 
 animHover := Map(
-    "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnNewsletter", 0.0, "btnAiConfig", 0.0,
+    "btnVersion", 0.0, "btnMotyw", 0.0, "btnMotywEdit", 0.0, "btnNewsletter", 0.0, "btnAiConfig", 0.0,
     "navDeep", 0.0, "navAutoUpd", 0.0,
     "btnMin", 0.0, "btnMax", 0.0, "btnCloseBg", 0.0, "btnKill", 0.0,
-    "btnAdminPanel", 0.0, "btnHelpReport", 0.0, "btnGhProfile", 0.0, "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
+    "btnHelpReport", 0.0, "btnGhProfile", 0.0, "btnUpdateSrc", 0.0, "btnUpdateDir", 0.0, "btnUpdate", 0.0,
     "btnClear", 0.0, "btnSearch", 0.0, "btnVerifyAll", 0.0,
     "store1", 0.0, "store2", 0.0, "store3", 0.0, "store4", 0.0,
     "store5", 0.0, "store6", 0.0, "store7", 0.0, "store8", 0.0,
@@ -570,12 +569,14 @@ SprawdzIAutoWypakujZZip() {
         if !DirExist(kat) {
             continue
         }
-        Loop Files, kat "\Promo Codes Finder " APP_VERSION "*.zip" {
-            isAdm := CzyPaczkaAdmin(A_LoopFileName)
-            if ((isAdm && !najAdmin) || (isAdm = najAdmin && StrCompare(A_LoopFileTimeModified, najCzas) > 0)) {
-                najCzas := A_LoopFileTimeModified
-                znalezionyZip := A_LoopFileFullPath
-                najAdmin := isAdm
+        for patZ in ["\Promo Codes Finder " APP_VERSION "*.zip", "\Promo.Codes.Finder." APP_VERSION "*.zip"] {
+            Loop Files, kat . patZ {
+                isAdm := CzyPaczkaAdmin(A_LoopFileName)
+                if ((isAdm && !najAdmin) || (isAdm = najAdmin && StrCompare(A_LoopFileTimeModified, najCzas) > 0)) {
+                    najCzas := A_LoopFileTimeModified
+                    znalezionyZip := A_LoopFileFullPath
+                    najAdmin := isAdm
+                }
             }
         }
     }
@@ -1105,7 +1106,7 @@ PobierzDomyslnyModelAI(prov) {
         case "gemini":     return "gemini-3.5-flash-lite"
         case "openai":     return "gpt-4o-mini"
         case "groq":       return "llama-3.3-70b-versatile"
-        case "openrouter": return "google/gemini-2.5-flash"
+        case "openrouter": return "google/gemini-3.5-flash-lite"
         case "ollama":     return (aiOllamaModele.Length > 0) ? aiOllamaModele[1] : "qwen2.5:7b"
         default:           return "gpt-4o-mini"
     }
@@ -1126,7 +1127,7 @@ PobierzPresetyModeliAI(prov) {
         case "gemini":     return ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-flash-latest"]
         case "openai":     return ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1"]
         case "groq":       return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "meta-llama/llama-4-scout-17b-16e-instruct"]
-        case "openrouter": return ["google/gemini-2.5-flash", "deepseek/deepseek-chat", "openai/gpt-4o-mini"]
+        case "openrouter": return ["google/gemini-3.5-flash-lite", "deepseek/deepseek-chat", "openai/gpt-4o-mini"]
         case "ollama":
             if (aiOllamaModele.Length >= 3) {
                 return [aiOllamaModele[1], aiOllamaModele[2], aiOllamaModele[3]]
@@ -2819,7 +2820,7 @@ SanityzujLogDoRaportu(tekst) {
         return ""
     }
     s := RegExReplace(s, "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9])", "[EMAIL]")
-    s := RegExReplace(s, "i)([A-Za-z]:\\Users\\)[^\\\r\n]+", "$1<USER>")
+    s := RegExReplace(s, "i)([A-Za-z]:[\\/]Users[\\/])[^\\/\r\n]+", "$1<USER>")
     s := RegExReplace(s, "i)(/Users/)[^/\r\n]+", "$1<USER>")
     return s
 }
@@ -2871,6 +2872,9 @@ CzyBezpiecznyPublicznyUrl(url) {
         return false
     }
     if !RegExMatch(auth, "i)^([^:]+)(?::(\d{1,5}))?$", &mHost) {
+        return false
+    }
+    if (mHost[2] != "" && (Integer(mHost[2]) < 1 || Integer(mHost[2]) > 65535)) {
         return false
     }
     h := StrLower(mHost[1])
@@ -5084,7 +5088,7 @@ WyciagnijTekstZOdpowiedziAI(prov, respBody, outGroundSources := 0) {
             }
             if (msgObj.Has("thinking")) {
                 thStr := String(msgObj["thinking"])
-                if (InStr(thStr, "{") && InStr(thStr, "coupons")) {
+                if (InStr(thStr, "{") && (InStr(thStr, "coupons") || InStr(thStr, "tip"))) {
                     return thStr
                 }
             }
@@ -5214,7 +5218,7 @@ PrzetworzOdpowiedzAI(respBody, typZadania, batchCorpus, storeInfo) {
             statAiOdrzucone += 1
             continue
         }
-        if (typZadania = "extract" && corpusUpper != "" && !RegExMatch(corpusUpper, "(?<![A-Z0-9])" kod "(?![A-Z0-9])")) {
+        if (typZadania = "extract" && corpusUpper != "" && !RegExMatch(corpusUpper, "(?<![A-Z0-9])\Q" kod "\E(?![A-Z0-9])")) {
             statAiOdrzucone += 1
             LogujZdarzenie("WARN", "Strażnik AI odrzucił halucynację (brak kodu w źródle): " kod)
             continue
@@ -5230,7 +5234,7 @@ PrzetworzOdpowiedzAI(respBody, typZadania, batchCorpus, storeInfo) {
         sNameRaw := Trim(JsonValStr(item, "source_name"))
         sName := (sNameRaw != "") ? sNameRaw : defaultGName
         sUrlRaw := Trim(JsonValStr(item, "source_url"))
-        sUrl := (SubStr(sUrlRaw, 1, 4) = "http") ? sUrlRaw : defaultGUrl
+        sUrl := CzyBezpiecznyPublicznyUrl(sUrlRaw) ? sUrlRaw : defaultGUrl
         dLbl := Trim(JsonValStr(item, "discount_label"))
         reason := OczyscTekst(JsonValStr(item, "reason"))
 
@@ -6519,6 +6523,7 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
         fPs.Write(psKod)
         fPs.Close()
     } catch as err {
+        try FileDelete(weryfKat "\jobs.json")
         LogujZdarzenie("ERR", "Błąd zapisu silnika weryfikacji: " err.Message)
         return
     }
@@ -6547,6 +6552,7 @@ RozpocznijWeryfikacje(kodyDoSprawdzenia) {
     } catch as err {
         weryfWToku := false
         cele[1].status := "unverified"
+        try FileDelete(weryfKat "\jobs.json")
         LogujZdarzenie("ERR", "Nie udało się uruchomić weryfikatora: " err.Message)
         return
     }
@@ -6589,7 +6595,7 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "    $key = [string]$Jobs.ai.api_key`n"
     ps .= "    $model = [string]$Jobs.ai.model`n"
     ps .= "    $baseUrl = [string]$Jobs.ai.base_url`n"
-    ps .= "    if ($baseUrl -and $baseUrl -notmatch '^https://' -and -not ($prov -eq 'ollama' -and $baseUrl -match '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)')) { return $null }`n"
+    ps .= "    if ($baseUrl -and $baseUrl -notmatch '^https://' -and -not ($prov -eq 'ollama' -and $baseUrl -match '^http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)')) { return $null }`n"
     ps .= "    if ($prov -ne 'ollama' -and -not $key) { return $null }`n"
     ps .= "    try {`n"
     ps .= "        $rawText = ''`n"
@@ -6657,8 +6663,14 @@ ZbudujSkryptWeryfikacjiPS(workDir) {
     ps .= "                )`n"
     ps .= "            }`n"
     ps .= "            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))`n"
-    ps .= "            $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 30`n"
-    ps .= "            if ($resp -and $resp.message) { $rawText = [string]$resp.message.content }`n"
+    ps .= "            try {`n"
+    ps .= "                $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 45`n"
+    ps .= "            } catch {`n"
+    ps .= "                $bodyObj.Remove('think')`n"
+    ps .= "                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))`n"
+    ps .= "                $resp = Invoke-RestMethod -Uri $url -Method Post -Headers @{ 'Cache-Control' = 'no-store' } -ContentType 'application/json; charset=utf-8' -Body $jsonBytes -TimeoutSec 45`n"
+    ps .= "            }`n"
+    ps .= "            if ($resp -and $resp.message) { $rawText = [string]$resp.message.content; if (-not $rawText -and $resp.message.thinking -and ([string]$resp.message.thinking) -match '\{.*coupons') { $rawText = [string]$resp.message.thinking } }`n"
     ps .= "        } else {`n"
     ps .= "            $url = $baseUrl`n"
     ps .= "            if (-not $url) {`n"
@@ -8150,7 +8162,7 @@ OdswiezMenuTray() {
     (optUpdateZrodlo = "github") ? A_TrayMenu.Check(menuUpdSrc) : A_TrayMenu.Uncheck(menuUpdSrc)
     optAutostart ? A_TrayMenu.Check(menuAutostart) : A_TrayMenu.Uncheck(menuAutostart)
     updTag := (optUpdateZrodlo = "github") ? "GH" : "ZIP"
-    edTag := (ZnajdzPanelAdminLokalny() != "") ? " • Admin" : ""
+    edTag := ""
     tip := APP_TITLE edTag " • " updTag " • Kody: " listaKodow.Length
     A_IconTip := SubStr(tip, 1, 125)
 }
@@ -9220,6 +9232,7 @@ ObsluzKlikModala(mx, my) {
     global okno, modalTryb, modalZamykanie, modalCardRect, modalSwatches, modalDuety
     global optMotyw, customAccent1, customAccent2, customStyl, customPrzezr, modC1, modC2, modStyl, modPrzezr, przeciaganyModPrzezr
     global aiModProvider, aiModWeb, aiModCdp, aiModCdpFetch, aiKeyWidoczny, aiTestStatus, aiTestKolor, aiTestTask, aiOczekujaceZapytanie, optAiTryb, poleAiKey, poleAiModel, poleAiUrl
+    global nlModWebmail, nlModAssist, nlModStatus, nlModStatusKolor, poleNlUrl, poleNlCode
     global clickX, clickY, clickPulse
     if modalZamykanie
         return 0
@@ -9516,8 +9529,6 @@ ObsluzKlikModala(mx, my) {
             } else {
                 WyslijPytanieFeedbackAI()
             }
-        } else if (mId = "mFbOpenAdmin") {
-            OtworzPanelAdminLokalny()
         } else if (mId = "mFbGhProfile") {
             OtworzProfilGitHub()
         }
@@ -9634,6 +9645,7 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
     }
 
     switch id {
+        case "btnVersion":    OtworzOknoChangelogPCF()
         case "btnMotyw":      PrzelaczMotyw()
         case "btnMotywEdit":  OtworzKreatorMotywu()
         case "btnNewsletter": OtworzModalNewsletter()
@@ -9650,7 +9662,6 @@ OnWM_LButtonDown(wParam, lParam, msg, hwnd) {
         case "btnMax":        PrzelaczMaksymalizacjeOkna()
         case "btnCloseBg":    SchowajDoTla(false)
         case "btnKill":       ZabijProcesNatychmiast(false)
-        case "btnAdminPanel": OtworzPanelAdminLokalny()
         case "btnHelpReport": OtworzModalFeedback()
         case "btnGhProfile":  OtworzProfilGitHub()
         case "btnUpdateSrc":  PrzelaczZrodloAktualizacji()
@@ -9899,7 +9910,8 @@ ObliczUkladUI(cw, ch) {
 
     brandX := pad
     verX := brandX + 188
-    motywX := verX + 54
+    verW := (APP_EDITION = "Admin") ? 104 : 48
+    motywX := verX + verW + 8
     motywW := 86
     motywEditX := motywX + motywW + 5
     motywEditW := 26
@@ -9932,11 +9944,11 @@ ObliczUkladUI(cw, ch) {
     ghProfX := updSrcX - 6 - ghProfW
     helpW := 112
     helpX := ghProfX - 6 - helpW
-    jestAdminUi := (ZnajdzPanelAdminLokalny() != "")
-    adminW := jestAdminUi ? 70 : 0
-    adminX := jestAdminUi ? (helpX - 6 - adminW) : helpX
+    jestAdminUi := false
+    adminW := 0
+    adminX := helpX
     stTxtX := stX + 30
-    stTxtW := Max(140, (jestAdminUi ? adminX : helpX) - stTxtX - 10)
+    stTxtW := Max(140, helpX - stTxtX - 10)
 
     footY := uiH - 20
     conH := Clamp(Round(uiH * 0.145), 104, 134)
@@ -10003,7 +10015,7 @@ ObliczUkladUI(cw, ch) {
 
     ui := {
         w: uiW, h: uiH, pad: pad, gap: gap, innerW: innerW,
-        brandX: brandX, verX: verX, motywX: motywX, motywW: motywW, motywEditX: motywEditX, motywEditW: motywEditW,
+        brandX: brandX, verX: verX, verW: verW, motywX: motywX, motywW: motywW, motywEditX: motywEditX, motywEditW: motywEditW,
         navX: navX, navW: navW, navX1: navX1, navX2: navX2, navX3: navX3, navX4: navX4, navItemW: navItemW, navW4: navW4,
         minX: minX, maxX: maxX, closeX: closeX, killX: killX, btnW: btnW, killW: killW,
         stX: stX, stY: stY, stW: stW, stH: stH, stTxtX: stTxtX, stTxtW: stTxtW, jestAdmin: jestAdminUi, adminX: adminX, adminW: adminW, helpX: helpX, helpW: helpW, ghProfX: ghProfX, ghProfW: ghProfW, updSrcX: updSrcX, updSrcW: updSrcW, updDirX: updDirX, updX: updX, updW: updW,
@@ -10022,6 +10034,7 @@ ObliczUkladUI(cw, ch) {
     }
 
     hbs := [
+        { id: "btnVersion",   x: verX,          y: 21,       w: verW,       h: 22 },
         { id: "btnMotyw",     x: motywX,        y: 19,       w: motywW,     h: 26 },
         { id: "btnMotywEdit", x: motywEditX,    y: 19,       w: motywEditW, h: 26 },
         { id: "navDeep",      x: navX3,         y: 19,       w: navItemW,   h: 26 },
@@ -10059,9 +10072,7 @@ ObliczUkladUI(cw, ch) {
         ox := srInX + (i - 1) * (optW + optGap)
         hbs.Push({ id: oid, x: ox, y: optRowY, w: optW, h: 26 })
     }
-    if jestAdminUi {
-        hbs.Push({ id: "btnAdminPanel", x: adminX, y: 59, w: adminW, h: 24 })
-    }
+
     hitboxes := hbs
 
     if gdipLoaded {
@@ -10394,9 +10405,12 @@ RenderUI(trybSzybki := false) {
         RysujTekst(pG, "Promo Codes", ui.brandX + logoOffX, 18, 108, 28, czcionki["brand"], akcentBrand, formaty["leftM"])
         RysujTekst(pG, "Finder", ui.brandX + logoOffX + 104, 18, 60, 28, czcionki["brand"], 0xFFFFFFFF, formaty["leftM"])
 
-        RysujZaokraglonyGradientRect(pG, ui.verX, 21, 46, 22, 11,
-            (0xA5 << 24) | (pal.accent1 & 0xFFFFFF), (0xA5 << 24) | (pal.accent2 & 0xFFFFFF), 0x65FFFFFF, 0.9)
-        RysujTekst(pG, APP_VERSION, ui.verX, 21, 46, 22, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+        hVer := animHover["btnVersion"], lVer := -1.0 * hVer
+        verDisp := APP_VERSION (APP_EDITION = "Admin" ? " - ADMIN" : "")
+        RysujZaokraglonyGradientRect(pG, ui.verX, 21 + lVer, ui.verW, 22, 11,
+            (Round(165 + 45 * hVer) << 24) | (pal.accent1 & 0xFFFFFF), (Round(165 + 45 * hVer) << 24) | (pal.accent2 & 0xFFFFFF),
+            MieszajKolor(0x65FFFFFF, 0xE8FFFFFF, hVer), 0.95)
+        RysujTekst(pG, verDisp, ui.verX, 21 + lVer, ui.verW, 22, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
 
         hMotyw := animHover["btnMotyw"], lMotyw := -1.3 * hMotyw
         RysujZaokraglonyRect(pG, ui.motywX, 19 + lMotyw, ui.motywW, 26, 13,
@@ -10450,13 +10464,6 @@ RenderUI(trybSzybki := false) {
         WypelnijKolo(pG, ui.stX + 14, ui.stY + 11, 8, animStatusKolor)
         RysujTekst(pG, bazaStatusTekst, ui.stTxtX, ui.stY + (1.0 - stEased) * 4.0, ui.stTxtW, ui.stH, czcionki["pillNorm"], (Round(75 + 180 * stEased) << 24) | 0xF1F5F9, formaty["leftM"])
 
-        if ui.jestAdmin {
-            hAdm := animHover["btnAdminPanel"], lAdm := -1.2 * hAdm
-            RysujZaokraglonyRect(pG, ui.adminX, 59 + lAdm, ui.adminW, 24, 12,
-                MieszajKolor(0x90231A4A, (0xC6 << 24) | (pal.accent2 & 0xFFFFFF), hAdm), MieszajKolor((0x96 << 24) | (pal.accent1 & 0xFFFFFF), 0xF0FFFFFF, hAdm), 1.0)
-            WypelnijKolo(pG, ui.adminX + 9, 68 + lAdm, 6, pal.accent2)
-            RysujTekst(pG, "Admin", ui.adminX + 16, 59 + lAdm, ui.adminW - 20, 24, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-        }
 
         hHp := animHover["btnHelpReport"], lHp := -1.2 * hHp
         RysujZaokraglonyRect(pG, ui.helpX, 59 + lHp, ui.helpW, 24, 12,
@@ -10522,7 +10529,7 @@ RenderUI(trybSzybki := false) {
         else if autoUpdateWToku
             updEtyk := "Instaluję aktualizację..."
         else if (updAnimTryb = "done")
-            updEtyk := "Aktualna (" APP_VERSION ")"
+            updEtyk := "Aktualna (" APP_VERSION (APP_EDITION = "Admin" ? " - ADMIN" : "") ")"
         RysujTekst(pG, updEtyk, ui.updX + 20, 59 + lUpd, ui.updW - 26, 24, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
 
         ; 3. LEWA GÓRNA KARTA: WYSZUKIWARKA KODÓW RABATOWYCH
@@ -10815,7 +10822,7 @@ RenderUI(trybSzybki := false) {
         }
 
         ; 7. STOPKA
-        RysujTekst(pG, APP_TITLE " • GitHub: " GITHUB_REPO " • Zero IP i telemetrii • Asystent / Diagnoza / Zgłoś • CDP + AI",
+        RysujTekst(pG, APP_TITLE " • GitHub: " GITHUB_REPO " • Kliknij wersję, aby zobaczyć listę zmian • CDP + AI",
             16, ui.footY, uiW - 32, 16, czcionki["tiny"], 0x99CBD5E1, formaty["center"])
 
         ; 8. KREATOR WŁASNEGO MOTYWU
@@ -11469,7 +11476,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         DllCall(fnDrawEllipse, "ptr", g, "ptr", pSharedPen, "float", mx + 31.0, "float", my + 27.0, "float", 18.0, "float", 18.0)
         RysujTekst(g, "?", mx + 24, my + 20, 32, 32, czcionki["cardH"], 0xFFFFFFFF, formaty["center"])
         RysujTekst(g, "Asystent i Pomoc", mx + 66, my + 16, 300, 22, czcionki["cardH"], 0xFFFFFFFF, formaty["leftM"])
-        RysujTekst(g, "Czysta edycja publiczna — zero IP, zero telemetrii i zero funkcji deweloperskich", mx + 66, my + 39, 520, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
+        RysujTekst(g, "Szybka pomoc przy kuponach, diagnostyka oraz przejrzyste zgłaszanie uwag", mx + 66, my + 39, 520, 16, czcionki["tiny"], 0xFF94A3B8, formaty["leftM"])
 
         clX := mx + mw - 48
         hCl := hovOf("mBtnClose")
@@ -11501,7 +11508,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         }
 
         if (fbTab = "assistant") {
-            RysujTekst(g, "Zapytaj swoje skonfigurowane AI (np. lokalne Ollama) o warunki kuponu lub problem z koszykiem:", mx + 24, my + 118, 612, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            RysujTekst(g, "Opisz pytanie — pomoże wbudowany Asystent albo Twoje AI (Gemini / Groq / OpenAI / Ollama):", mx + 24, my + 118, 612, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
             RysujZaokraglonyRect(g, mx + 24, my + 138, 612, 108, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
 
             ; Szybkie pytania (pigułki)
@@ -11524,7 +11531,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             aiTrwa := IsObject(fbAiTask)
             RysujZaokraglonyGradientRect(g, mx + 24, my + 292 - 1.2 * hAi, 396, 36, 12,
                 MieszajKolor(pal.accent1, 0xFFFFFFFF, hAi * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hAi * 0.14), 0xB8FFFFFF, 1.05)
-            RysujTekst(g, aiTrwa ? "■ Anuluj zapytanie AI" : "✦ Zapytaj AI (tylko pomoc użytkownika)", mx + 24, my + 292 - 1.2 * hAi, 396, 36, czcionki["pill"], aiTrwa ? 0xFFFBBF24 : 0xFFFFFFFF, formaty["center"])
+            RysujTekst(g, aiTrwa ? "■ Anuluj zapytanie" : "✦ Zapytaj Asystenta", mx + 24, my + 292 - 1.2 * hAi, 396, 36, czcionki["pill"], aiTrwa ? 0xFFFBBF24 : 0xFFFFFFFF, formaty["center"])
             hbs.Push({ id: "mFbAskAi", x: mx + 24, y: my + 292, w: 396, h: 36 })
 
             hClr := hovOf("mFbClearAi")
@@ -11538,7 +11545,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x24 << 24) | (pal.accent3 & 0xFFFFFF))
             DllCall(fnSetPenWidth, "ptr", pSharedPen, "float", 1.0)
             DllCall(fnDrawLine, "ptr", g, "ptr", pSharedPen, "float", mx + 38, "float", my + 378, "float", mx + mw - 38, "float", my + 378)
-            RysujTekst(g, fbAiAnswer != "" ? fbAiAnswer : "Asystent pomaga wyłącznie użytkownikowi aplikacji: wyjaśnia warunki kuponów (min. kwota, liczba sztuk, wykluczenia, aplikacja/newsletter) i podpowiada, co sprawdzić w koszyku. Brak ukrytych narzędzi deweloperskich i brak zbierania danych.", mx + 38, my + 388, 584, 134, czcionki["pillNorm"], 0xFFE2E8F0, formaty["left"])
+            RysujTekst(g, fbAiAnswer != "" ? fbAiAnswer : "Kliknij jedno z pytań powyżej lub wpisz własne — podpowiem, dlaczego kod może nie działać, jak sprawdzić minimalną kwotę lub wykluczenia i jak odebrać kod z newslettera. Bez klucza API działa wbudowany poradnik, a z własnym AI otrzymasz pełne odpowiedzi.", mx + 38, my + 388, 584, 134, czcionki["pillNorm"], 0xFFE2E8F0, formaty["left"])
         } else if (fbTab = "diag") {
             RysujTekst(g, "Lokalna samodiagnoza aplikacji (bez IP, bez kluczy API, bez wysyłki do sieci):", mx + 24, my + 118, 612, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
             ry := my + 142
@@ -11575,7 +11582,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             RysujTekst(g, "Otwórz folder raportów", mx + 444, my + 138 - hOD, 192, 34, czcionki["tiny"], 0xFFF8FAFC, formaty["center"])
             hbs.Push({ id: "mFbOpenDir", x: mx + 444, y: my + 138, w: 192, h: 34 })
 
-            RysujTekst(g, "Opisz błąd, brak kodu lub pomysł (bez haseł i kluczy API):", mx + 24, my + 186, 560, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
+            RysujTekst(g, "Napisz, co się stało lub jaki masz pomysł (nie wpisuj haseł ani kluczy API):", mx + 24, my + 186, 560, 16, czcionki["tiny"], 0xFFCBD5E1, formaty["leftM"])
             RysujZaokraglonyRect(g, mx + 24, my + 206, 612, 124, 12, pal.inputBg, (0x72 << 24) | (pal.accent1 & 0xFFFFFF), 1.1)
 
             hTL := hovOf("mFbTglLog")
@@ -11593,7 +11600,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             hGh := hovOf("mFbGithub")
             RysujZaokraglonyGradientRect(g, mx + 24, my + 398 - 1.2 * hGh, 336, 38, 12,
                 MieszajKolor(pal.accent1, 0xFFFFFFFF, hGh * 0.14), MieszajKolor(pal.accent2, 0xFFFFFFFF, hGh * 0.14), 0xB8FFFFFF, 1.05)
-            RysujTekst(g, "↗ Zgłoś na GitHub Issues (podgląd przed Submit)", mx + 24, my + 398 - 1.2 * hGh, 336, 38, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
+            RysujTekst(g, "↗ Wyślij na GitHub Issues (zobaczysz treść)", mx + 24, my + 398 - 1.2 * hGh, 336, 38, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
             hbs.Push({ id: "mFbGithub", x: mx + 24, y: my + 398, w: 336, h: 38 })
 
             hLc := hovOf("mFbSaveLocal")
@@ -11603,7 +11610,7 @@ RysujModalOverlay(g, pal, pulse, mixA) {
             hbs.Push({ id: "mFbSaveLocal", x: mx + 370, y: my + 398, w: 266, h: 38 })
 
             RysujZaokraglonyRect(g, mx + 24, my + 450, 612, 82, 12, pal.glassBg, (0x6E << 24) | (fbStatusKolor & 0xFFFFFF), 0.95)
-            RysujTekst(g, fbStatus != "" ? fbStatus : "Przycisk otwiera formularz na GitHub Issues — sam widzisz pełną treść i decydujesz, czy wysłać.", mx + 36, my + 458, 588, 66, czcionki["tiny"], fbStatusKolor, formaty["left"])
+            RysujTekst(g, fbStatus != "" ? fbStatus : "Dziękujemy za każdą uwagę! Formularz otwiera się na GitHub Issues — przed wysłaniem dokładnie widzisz treść zgłoszenia i sam decydujesz, czy je opublikować.", mx + 36, my + 458, 588, 66, czcionki["tiny"], fbStatusKolor, formaty["left"])
         }
 
         DllCall(fnSetPenColor, "ptr", pSharedPen, "uint", (0x2A << 24) | (pal.accent3 & 0xFFFFFF))
@@ -11616,12 +11623,6 @@ RysujModalOverlay(g, pal, pulse, mixA) {
         RysujTekst(g, "Zamknij", mx + 24, ftY - 1.3 * hAn, 108, 34, czcionki["pillNorm"], 0xFFE2E8F0, formaty["center"])
         hbs.Push({ id: "mCancel", x: mx + 24, y: ftY, w: 108, h: 34 })
 
-        if (ZnajdzPanelAdminLokalny() != "") {
-            hAdm := hovOf("mFbOpenAdmin")
-            RysujZaokraglonyGradientRect(g, mx + 142, ftY - 1.3 * hAdm, 152, 34, 17, MieszajKolor((0xB4 << 24) | (pal.accent1 & 0xFFFFFF), pal.accent1, hAdm * 0.4), MieszajKolor((0xB4 << 24) | (pal.accent2 & 0xFFFFFF), pal.accent2, hAdm * 0.4), 0xB8FFFFFF, 1.0)
-            RysujTekst(g, "Panel Admin (lokalny)", mx + 142, ftY - 1.3 * hAdm, 152, 34, czcionki["tiny"], 0xFFFFFFFF, formaty["center"])
-            hbs.Push({ id: "mFbOpenAdmin", x: mx + 142, y: ftY, w: 152, h: 34 })
-        }
 
         hPr := hovOf("mFbGhProfile")
         RysujZaokraglonyRect(g, mx + mw - 248, ftY - 1.3 * hPr, 224, 34, 17, MieszajKolor(pal.glassBg, (0x9C << 24) | (pal.accent2 & 0xFFFFFF), hPr), MieszajKolor((0x68 << 24) | (pal.accent2 & 0xFFFFFF), 0xE8FFFFFF, hPr), 1.0)
@@ -11867,6 +11868,53 @@ OdczytajWersjeZPlikuAhk(sciezka) {
     return ""
 }
 
+PobierzTekstChangelogPCF() {
+    txt := "HISTORIA ZMIAN — PROMO CODES FINDER (WSZYSTKIE WYDANIA GITHUB)`r`n"
+    txt .= "=============================================================`r`n`r`n"
+    txt .= "v3.0.0 (2027-01-01)`r`n"
+    txt .= "  • Przyjazny Asystent (działa też lokalnie bez klucza API!) oraz retry bez think:false i fallback message.thinking.`r`n"
+    txt .= "  • Klikalny numer wersji na górnym pasku otwiera pełną listę zmian wszystkich wydań GitHub.`r`n"
+    txt .= "  • Naprawiony modal Newsletter (global nlMod*), obsługa paczek .exe-only, brak pętli aktualizacji tej samej wersji.`r`n"
+    txt .= "  • Kasowanie jobs.json / nl_jobs.json przy błędzie Run(), czyszczenie PCF_Newsletter_*, stop-słowa w newsletter_fill.ps1.`r`n"
+    txt .= "  • Obsługa [::1] dla lokalnego Ollama w worker.ps1, walidacja portu 1..65535, maskowanie C:/Users/, poprawiony .iss.`r`n"
+    txt .= "  • Ulepszone, czytelne teksty w zakładkach Asystent / Diagnoza / Zgłoś błąd lub pomysł.`r`n`r`n"
+    txt .= "v2.9.5 (2026-12-31) • Dynamiczny układ paska statusu i pojedyncze okna pomocnicze.`r`n"
+    txt .= "v2.9.0 (2026-12-31) • Priorytet lokalnych pakietów tej samej wersji i czytelniejsze statusy.`r`n"
+    txt .= "v2.8.5 (2026-12-31) • Ulepszone skanowanie lokalnych paczek i dopasowanie głównego pliku .ahk.`r`n"
+    txt .= "v2.8.0 (2026-12-30) • 3-zakładkowy hub Asystent / Diagnoza / Zgłoś błąd (zero IP, zero telemetrii).`r`n"
+    txt .= "v2.7.5 (2026-12-30) • Wielorozmiarowa ikona promo_codes_finder.ico (16–256 px) w paczce ZIP.`r`n"
+    txt .= "v2.7.0 (2026-12-30) • Naprawa podwójnego dodawania w koszyku CDP, modal Pomoc i profil GitHub.`r`n"
+    txt .= "v2.6.5 (2026-12-30) • Naprawa Ollama (think: false, num_ctx: 8192), HTTP 400 i domen siostrzanych.`r`n"
+    txt .= "v2.6.0 (2026-12-30) • Wektorowa ikona koperty GDI+ w oknie Newsletter.`r`n"
+    txt .= "v2.5.5 (2026-12-30) • Interaktywne potwierdzanie newslettera (kod OTP + odświeżanie strony).`r`n"
+    txt .= "v2.5.0 (2026-12-30) • 2-etapowe dodawanie produktu do koszyka, szklany modal Newsletter i klikalne źródła.`r`n"
+    txt .= "v2.4.5 (2026-12-30) • Weryfikacja wg pełnych reguł kodu (minSpend/nonSaleOnly/memberOnly) i moduł E-mail / NL.`r`n"
+    txt .= "v2.4.0 (2026-12-30) • Audyt wycieków uchwytów, SSRF po redirect, czystsze skrypty CDP.`r`n"
+    txt .= "v2.3.5 (2026-12-30) • Natywne CNG SHA-256 (bcrypt.dll), zero -EncodedCommand i zero Base64.`r`n"
+    txt .= "v2.3.0 (2026-12-30) • Weryfikator koszyka CDP potwierdzony na notino.pl (-20%) i x-kom.pl (-30%).`r`n"
+    txt .= "v2.2.5 (2026-12-29) • Polskie banery cookies, React 18/19, ranking app-only / singleUse.`r`n"
+    txt .= "v2.2.0 (2026-12-29) • Działa bez klucza API (Bing RSS + DDG + sitemap + DPAPI + HTTPS).`r`n"
+    txt .= "v2.1.5 (2026-12-27) • Asynchroniczny auto-updater GitHub Releases + fallback version.json.`r`n"
+    txt .= "v2.1.0 (2026-12-27) • Poprawki dat ISO/EN, kodowania CP1250/ISO-8859-2 i Parse-Total.`r`n"
+    txt .= "v2.0.5 (2026-12-26) • Wersja bazowa: 4-etapowy silnik wyszukiwania, koszyk CDP i interfejs GDI+."
+    return txt
+}
+
+OtworzOknoChangelogPCF() {
+    global APP_VERSION, APP_EDITION, GITHUB_RELEASES_URL
+    verDisp := "v" APP_VERSION (APP_EDITION = "Admin" ? " - ADMIN" : "")
+    g := Gui("+AlwaysOnTop +Resize", "Promo Codes Finder — Historia zmian (" verDisp ")")
+    g.BackColor := "0B1026"
+    g.SetFont("s9.5 Norm", "Consolas")
+    ed := g.Add("Edit", "x14 y14 w720 h440 ReadOnly Multi VScroll Background060716 cE2E8F0", PobierzTekstChangelogPCF())
+    g.SetFont("s9.5 Bold", "Segoe UI")
+    btnGh := g.Add("Button", "x14 y464 w220 h32", "Otwórz wydania na GitHubie")
+    btnGh.OnEvent("Click", (*) => (CzyBezpiecznyPublicznyUrl(GITHUB_RELEASES_URL) ? Run(GITHUB_RELEASES_URL) : 0))
+    btnCl := g.Add("Button", "x614 y464 w120 h32 Default", "Zamknij")
+    btnCl.OnEvent("Click", (*) => g.Destroy())
+    g.OnEvent("Escape", (*) => g.Destroy())
+    g.Show("w748 h508")
+}
 CzyPasujeDoPaczkiAplikacji(nazwa) {
     low := StrLower(nazwa)
     if InStr(low, "panel_admin") || InStr(low, "panel admin") {
@@ -11877,7 +11925,7 @@ CzyPasujeDoPaczkiAplikacji(nazwa) {
 }
 
 CzyPaczkaAdmin(nazwa) {
-    return RegExMatch(nazwa, "i)(?:^|[\s._-])admin(?:[\s._-]|$|\.)") != 0
+    return RegExMatch(nazwa, "i)(?:^|[\s._\-(])admin(?:[\s._\-)]|$|\.)") != 0
 }
 
 WalidujSkryptAhk(sciezkaAhk) {
@@ -12060,20 +12108,6 @@ CzyFolderZapisywalny(kat) {
     return false
 }
 
-KodujBase64UTF16(tekst) {
-    bajty := StrPut(tekst, "UTF-16") - 2
-    if (bajty <= 0)
-        return ""
-    buf := Buffer(bajty + 2, 0)
-    StrPut(tekst, buf, "UTF-16")
-    outLen := 0
-    if !DllCall("crypt32\CryptBinaryToStringW", "ptr", buf, "uint", bajty, "uint", 0x40000001, "ptr", 0, "uint*", &outLen)
-        return ""
-    outBuf := Buffer(outLen * 2, 0)
-    if !DllCall("crypt32\CryptBinaryToStringW", "ptr", buf, "uint", bajty, "uint", 0x40000001, "ptr", outBuf, "uint*", &outLen)
-        return ""
-    return StrGet(outBuf, "UTF-16")
-}
 
 NaprawSkrotyAplikacji() {
     global APP_NAME, ikonaSciezka
@@ -12220,7 +12254,7 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
         zrodla.Push({ dir: pobrane, rec: false })
     }
 
-    jestAdminAkt := (ZnajdzPanelAdminLokalny() != "")
+    jestAdminAkt := (APP_EDITION = "Admin")
     najPrio := 0
     najAdmin := false
     for z in zrodla {
@@ -12250,7 +12284,7 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
             if (ver != "") {
                 isAdm := CzyPaczkaAdmin(A_LoopFileName)
                 porApp := PorownajWersjeSemver(ver, APP_VERSION)
-                if !(porApp > 0 || (porApp = 0 && isAdm && !jestAdminAkt)) {
+                if !(porApp > 0) {
                     continue
                 }
                 porBest := (outPlik = "") ? 1 : PorownajWersjeSemver(ver, outWersja)
@@ -12270,7 +12304,7 @@ SkanujLokalnePaczkiAktualizacji(&outPlik, &outWersja) {
             if (ver != "") {
                 isAdm := CzyPaczkaAdmin(A_LoopFileName)
                 porApp := PorownajWersjeSemver(ver, APP_VERSION)
-                if !(porApp > 0 || (porApp = 0 && isAdm && !jestAdminAkt)) {
+                if !(porApp > 0) {
                     continue
                 }
                 porBest := (outPlik = "") ? 1 : PorownajWersjeSemver(ver, outWersja)
@@ -12686,7 +12720,7 @@ WykonajSkanAktualizacji(recznie := false) {
         if recznie {
             updAnimTryb := "done", updAnimT := 0.0
             OdtworzDzwiekUI("preset")
-            edLbl := (ZnajdzPanelAdminLokalny() != "") ? " (Admin)" : ""
+            edLbl := ""
             LogujZdarzenie("OK", "Aktualizacje lokalne: masz już najnowszą wersję (" APP_NAME " " APP_VERSION edLbl ")")
             UstawStatusBazy("Masz już najnowszą wersję • " APP_VERSION edLbl, pal.autoAccent)
             PokazHUD("Masz najnowszą wersję (" APP_VERSION edLbl ")", pal.autoAccent)
@@ -12777,6 +12811,9 @@ PosprzatajSmieciPoUpdate() {
         try DirDelete(A_LoopFileFullPath, true)
     }
     Loop Files, A_Temp "\PCF_Harvest_*", "D" {
+        try DirDelete(A_LoopFileFullPath, true)
+    }
+    Loop Files, A_Temp "\PCF_Newsletter_*", "D" {
         try DirDelete(A_LoopFileFullPath, true)
     }
     Loop Files, A_Temp "\PCF_GH_*" {
@@ -12967,7 +13004,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
     SplitPath(sciezkaPliku, , , &rawExt)
     ext := StrLower(rawExt)
     tempDir := A_Temp "\Promo_Codes_Finder_Update_" A_TickCount
-    nowyAhk := "", nowyExe := "", nowaIco := "", nowyPanelAhk := ""
+    nowyAhk := "", nowyExe := "", nowaIco := ""
 
     try {
         DirCreate(tempDir)
@@ -12984,9 +13021,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
                 return "retry"
             }
             Loop Files, tempDir "\*.ahk", "R" {
-                if (StrLower(A_LoopFileName) = "panel_admin_promo_codes_finder.ahk") {
-                    nowyPanelAhk := A_LoopFileFullPath
-                } else if (nowyAhk = "" && CzyPasujeDoPaczkiAplikacji(A_LoopFileName)) {
+                if (nowyAhk = "" && CzyPasujeDoPaczkiAplikacji(A_LoopFileName)) {
                     nowyAhk := A_LoopFileFullPath
                 }
             }
@@ -13050,9 +13085,7 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             if (nowaIco != "" && FileExist(nowaIco)) {
                 ps .= "Copy-Item -LiteralPath " psQ(nowaIco) " -Destination " psQ(celKat "\" ICON_FILENAME) " -Force -ErrorAction SilentlyContinue; "
             }
-            if (nowyPanelAhk != "" && FileExist(nowyPanelAhk)) {
-                ps .= "Copy-Item -LiteralPath " psQ(nowyPanelAhk) " -Destination " psQ(celKat "\Panel_Admin_Promo_Codes_Finder.ahk") " -Force -ErrorAction SilentlyContinue; "
-            }
+
 
             celExe := celKat "\" APP_NAME " " nowaWersja ".exe"
             if (nowyExe != "" && FileExist(nowyExe) && (zapisywalnyHost || nowyAhk = "" || !FileExist(nowyAhk))) {
@@ -13103,15 +13136,23 @@ ZastosujAktualizacjeZPliku(sciezkaPliku, nowaWersja) {
             if (nowaIco != "" && FileExist(nowaIco)) {
                 ps .= "Copy-Item -LiteralPath " psQ(nowaIco) " -Destination " psQ(celKat "\" ICON_FILENAME) " -Force -ErrorAction SilentlyContinue; "
             }
-            if (nowyPanelAhk != "" && FileExist(nowyPanelAhk)) {
-                ps .= "Copy-Item -LiteralPath " psQ(nowyPanelAhk) " -Destination " psQ(celKat "\Panel_Admin_Promo_Codes_Finder.ahk") " -Force -ErrorAction SilentlyContinue; "
+
+            if (nowyAhk = "" || !FileExist(nowyAhk)) {
+                if (nowyExe = "" || !FileExist(nowyExe))
+                    throw Error("Brak pliku aplikacji w paczce aktualizacji")
+                celExeU := celKat "\" APP_NAME " " nowaWersja ".exe"
+                ps .= "Copy-Item -LiteralPath " psQ(nowyExe) " -Destination " psQ(celExeU) " -Force; "
+                ps .= "Remove-Item -LiteralPath " psQ(A_ScriptFullPath) " -Force -ErrorAction SilentlyContinue; "
+                celStartowy := celExeU
+                ps .= "Start-Process -FilePath " psQ(celExeU) " -ArgumentList '/reload'; "
+            } else {
+                docAhk := celKat "\" APP_NAME " " nowaWersja ".ahk"
+                ps .= "Copy-Item -LiteralPath " psQ(nowyAhk) " -Destination " psQ(docAhk) " -Force; "
+                if (StrLower(docAhk) != StrLower(A_ScriptFullPath))
+                    ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { Remove-Item -LiteralPath " psQ(A_ScriptFullPath) " -Force -ErrorAction SilentlyContinue }; "
+                celStartowy := docAhk
+                ps .= "$q = [char]34; Start-Process -FilePath " psQ(A_AhkPath) " -ArgumentList ($q + " psQ(docAhk) " + $q + ' /reload'); "
             }
-            docAhk := celKat "\" APP_NAME " " nowaWersja ".ahk"
-            ps .= "Copy-Item -LiteralPath " psQ(nowyAhk) " -Destination " psQ(docAhk) " -Force; "
-            if (StrLower(docAhk) != StrLower(A_ScriptFullPath))
-                ps .= "if (Test-Path -LiteralPath " psQ(docAhk) ") { Remove-Item -LiteralPath " psQ(A_ScriptFullPath) " -Force -ErrorAction SilentlyContinue }; "
-            celStartowy := docAhk
-            ps .= "$q = [char]34; Start-Process -FilePath " psQ(A_AhkPath) " -ArgumentList ($q + " psQ(docAhk) " + $q + ' /reload'); "
         }
 
         if (celStartowy != "") {
@@ -13177,12 +13218,15 @@ PosprzatajGrafike(*) {
     SetTimer(SprawdzGitHubAsync, 0)
     SetTimer(TikSkanowania, 0)
     SetTimer(TikWeryfikacji, 0)
+    SetTimer(TikFeedbackAI, 0)
+    SetTimer(TikNewsletterFill, 0)
     SetTimer(ZapiszUstawienia, 0)
     SetTimer(AnimTick, 0)
     SetTimer(HudTick, 0)
 
     AnulujZapytanieGitHubAsync()
     AnulujTestAI(false)
+    AnulujFeedbackAI(false)
     if IsObject(aiOllamaProbeReq) {
         try {
             aiOllamaProbeReq.req.Abort()
@@ -13367,7 +13411,7 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "            $ms.Write($buf, 0, $res.Count)`n"
     ps .= "        } while (-not $res.EndOfMessage)`n"
     ps .= "        $txt = [Text.Encoding]::UTF8.GetString($ms.ToArray())`n"
-    ps .= "        if ($txt -match ('`"id`"\s*:\s*' + $id + '(?:\D|$)')) { return ($txt | ConvertFrom-Json) }`n"
+    ps .= "        try { $obj = $txt | ConvertFrom-Json; if ($null -ne $obj.id -and [int]$obj.id -eq $id) { return $obj } } catch {}`n"
     ps .= "    }`n"
     ps .= "    return $null`n"
     ps .= "}`n"
@@ -13439,8 +13483,9 @@ ZbudujSkryptNewsletterPS(workDir) {
     ps .= "$JsNlScanWelcomeCode = @'`n"
     ps .= "(function(){`n"
     ps .= "  var txt=(document.body?document.body.innerText:`"`");`n"
+    ps .= "  var stop={JEST:1,ZOSTANIE:1,EXPIRES:1,RABAT:1,TUTAJ:1,YOUR:1,CODE:1,WILL:1,HERE:1,POLE:1,ADRES:1,WPISZ:1};`n"
     ps .= "  var m=txt.match(/(?:twój\s+kod|kod\s+rabatowy|kod\s+promocyjny|kod\s+powitalny|welcome\s+code|your\s+code|voucher\s+code)\s*[:\-–]?\s*([A-Z0-9][A-Z0-9_-]{3,24})/i);`n"
-    ps .= "  return m?m[1].toUpperCase():`"`";`n"
+    ps .= "  if(!m) return `"`"; var c=m[1].toUpperCase(); return stop[c]?`"`":c;`n"
     ps .= "})()`n"
     ps .= "'@`n"
     ps .= "try {`n"
@@ -13901,6 +13946,7 @@ UruchomAsystentaNewsletterGdi() {
         if IsObject(fP) {
             try fP.Close()
         }
+        try FileDelete(nlAktKat "\nl_jobs.json")
         nlModStatus := "Błąd uruchamiania asystenta: " err.Message
         nlModStatusKolor := 0xFFF43F5E
         LogujZdarzenie("ERR", "Błąd uruchamiania asystenta newslettera: " err.Message)
@@ -14119,7 +14165,7 @@ ZapiszRaportLokalnie() {
     }
     dir := PobierzFolderRaportow()
     try DirCreate(dir)
-    stamp := FormatTime(, "yyyyMMdd_HHmmss")
+    stamp := FormatTime(, "yyyyMMdd_HHmmss") "_" Format("{:03}", A_MSec)
     fp := dir "\report_" stamp ".json"
     logJson := fbAttachLog ? ZbudujZanonimizowanyLog(6000) : ""
     jTxt := '{"app":"Promo Codes Finder","version":"' JsonEscapeAscii(APP_VERSION) '","created_at":"' FormatTime(, "yyyy-MM-ddTHH:mm:ss") '","store":"' JsonEscapeAscii(sklep) '","message":"' JsonEscapeAscii(opis) '","log_included":' (fbAttachLog ? "true" : "false") ',"sanitized_log":"' JsonEscapeAscii(logJson) '"}'
@@ -14167,10 +14213,10 @@ ZmienZakladkeFeedback(nowa) {
     if (nowa = "diag") {
         OdswiezDiagnozeUzytkownika(false)
     } else if (nowa = "assistant") {
-        fbStatus := "Wpisz pytanie — odpowiada wyłącznie Twoje skonfigurowane AI (bez wysyłki do GitHub)."
+        fbStatus := "Zadaj pytanie — wbudowany Asystent lub Twoje AI pomoże od razu."
         fbStatusKolor := 0xFF38BDF8
     } else {
-        fbStatus := "Zero zbierania IP i zero telemetrii — otwierasz gotowy formularz i sam klikasz Submit."
+        fbStatus := "Twoje zgłoszenie trafi na GitHub Issues — przed wysłaniem zawsze sprawdzasz pełną treść."
         fbStatusKolor := 0xFF38BDF8
     }
     DopasujKontrolkiEdit()
@@ -14179,7 +14225,7 @@ ZmienZakladkeFeedback(nowa) {
 }
 
 OdswiezDiagnozeUzytkownika(dzwiek := false) {
-    global fbDiagRows, APP_VERSION, ikonaSciezka, optAiTryb, aiModel, newsletterEmail, listaKodow, logLista
+    global fbDiagRows, APP_VERSION, APP_EDITION, ikonaSciezka, optAiTryb, aiModel, newsletterEmail, listaKodow, logLista
     icoOk := (ikonaSciezka != "" && FileExist(ikonaSciezka))
     brPath := ZnajdzPrzegladarkeChromium()
     brName := "Brak (zainstaluj Edge / Chrome / Brave)"
@@ -14206,7 +14252,7 @@ OdswiezDiagnozeUzytkownika(dzwiek := false) {
         }
     }
     fbDiagRows := [
-        { label: "Wersja i ikona",         val: "v" APP_VERSION " • " (icoOk ? "ikona OK" : "brak pliku .ico"), col: icoOk ? 0xFF34D399 : 0xFFFBBF24 },
+        { label: "Wersja i ikona",         val: "v" APP_VERSION (APP_EDITION = "Admin" ? " - ADMIN" : "") " • " (icoOk ? "ikona OK" : "brak pliku .ico"), col: icoOk ? 0xFF34D399 : 0xFFFBBF24 },
         { label: "Silnik AI (opcjonalny)", val: aiTxt,                                                           col: aiReady ? 0xFF34D399 : 0xFF38BDF8 },
         { label: "Przeglądarka CDP",       val: brName,                                                          col: brPath != "" ? 0xFF34D399 : 0xFFF43F5E },
         { label: "E-mail do newslettera",  val: nlTxt,                                                           col: newsletterEmail != "" ? 0xFF34D399 : 0xFF94A3B8 },
@@ -14220,11 +14266,11 @@ OdswiezDiagnozeUzytkownika(dzwiek := false) {
 }
 
 KopiujDiagnozeUzytkownika() {
-    global fbDiagRows, APP_VERSION
+    global fbDiagRows, APP_VERSION, APP_EDITION
     if (fbDiagRows.Length = 0) {
         OdswiezDiagnozeUzytkownika(false)
     }
-    out := "Promo Codes Finder v" APP_VERSION " — Diagnoza lokalna (bez IP i bez sekretów)`r`n"
+    out := "Promo Codes Finder v" APP_VERSION (APP_EDITION = "Admin" ? " - ADMIN" : "") " — Diagnoza lokalna (bez IP i bez sekretów)`r`n"
     for row in fbDiagRows {
         out .= "- " row.label ": " SanityzujLogDoRaportu(row.val) "`r`n"
     }
@@ -14249,8 +14295,8 @@ OtworzModalFeedback(startTab := "assistant") {
     fbAttachLog := false
     fbAiAnswer := ""
     fbStatus := (startTab = "report")
-        ? "Zero zbierania IP i zero telemetrii — otwierasz gotowy formularz i sam klikasz Submit."
-        : "Wpisz pytanie — odpowiada wyłącznie Twoje skonfigurowane AI (bez wysyłki do GitHub)."
+        ? "Twoje zgłoszenie trafi na GitHub Issues — przed wysłaniem zawsze sprawdzasz pełną treść."
+        : "Zadaj pytanie — wbudowany Asystent lub Twoje AI pomoże od razu."
     fbStatusKolor := 0xFF38BDF8
     defDom := IsObject(aktualnySklep) ? aktualnySklep.domain : ""
     try {
@@ -14289,14 +14335,36 @@ AnulujFeedbackAI(powiadom := false) {
     }
 }
 
-WyslijPytanieFeedbackAI() {
+OdpowiedzLokalnyAsystentPCF(pyt, sklep) {
+    global listaKodow
+    p := StrLower(pyt)
+    sLbl := (sklep != "") ? sklep : "wybranego sklepu"
+    if RegExMatch(p, "i)(newsletter|mail|powitaln|app|aplikacj|pierwsz)") {
+        return "Kody z newslettera i aplikacji często działają tylko na pierwsze zamówienie lub wymagają zalogowania na nowe konto.`n1) Kliknij „E-mail / NL” nad wyszukiwarką, aby wygodnie zapisać się i wkleić kod z maila.`n2) Sprawdź w koszyku, czy produkt nie jest już przeceniony — kody powitalne rzadko łączą się z promocjami."
+    }
+    if RegExMatch(p, "i)(próg|prog|minimal|kwot|sztuk|wyklucz|regulamin|warunk|kategori)") {
+        return "Na co zwrócić uwagę w warunkach kuponu dla " sLbl ":`n• Minimalna kwota koszyka (np. od 150 zł) liczona po odjęciu kosztów dostawy.`n• Produkty wyłączone (np. wyprzedaż, marki premium, elektronika lub karty podarunkowe).`n• Minimalna liczba sztuk albo wymóg konta / aplikacji mobilnej."
+    }
+    if RegExMatch(p, "i)(nie działa|nie dziala|problem|błąd|blad|odrzu|wygas|dlaczego)") {
+        cnt := listaKodow.Length
+        extra := (cnt > 0) ? ("`nW bieżącej sesji masz " cnt " kod(ów) — otwórz klikalne źródło przy wybranym kodzie, aby szybko sprawdzić dokładne warunki.") : ""
+        return "Najczęstsze powody, dlaczego kod w koszyku " sLbl " nie przechodzi:`n• Przekroczona data ważności lub limit użyć puli kuponów.`n• Za niska wartość zamówienia, produkt już przeceniony albo wykluczona kategoria.`n• Kod działa wyłącznie w aplikacji mobilnej lub po zalogowaniu." extra
+    }
+    return "Chętnie pomogę! Wpisz konkretne pytanie (np. dlaczego kod nie działa, jak sprawdzić próg kwoty lub jak użyć kodu z newslettera).`nMożesz też w „Skonfiguruj AI” podłączyć bezpłatny klucz Gemini/Groq albo lokalną Ollamę — wtedy otrzymasz pełne odpowiedzi AI na dowolny temat."
+}
+WyslijPytanieFeedbackAI(allowThinkFlag := true) {
     global poleFbStore, poleFbMsg, fbAiTask, fbAiGen, fbStatus, fbStatusKolor, fbAiAnswer
     global aiProvider, aiApiKey, aiModel, aiBaseUrl, aktualnySklep, listaKodow
 
     if !CzyAiGotowe() {
-        fbStatus := "Najpierw skonfiguruj AI (np. lokalne Ollama lub klucz API) w „Skonfiguruj AI”."
-        fbStatusKolor := 0xFFFBBF24
-        OdtworzDzwiekUI("warn")
+        sklepOff := SanityzujLogDoRaportu(Trim(poleFbStore.Value))
+        if (sklepOff = "" && IsObject(aktualnySklep)) {
+            sklepOff := aktualnySklep.domain
+        }
+        fbAiAnswer := OdpowiedzLokalnyAsystentPCF(Trim(poleFbMsg.Value), sklepOff)
+        fbStatus := "✦ Wbudowany Asystent (lokalny — połącz AI, aby pytać bez ograniczeń):"
+        fbStatusKolor := 0xFF34D399
+        OdtworzDzwiekUI("check")
         return
     }
     pyt := SanityzujLogDoRaportu(Trim(poleFbMsg.Value))
@@ -14315,17 +14383,18 @@ WyslijPytanieFeedbackAI() {
             kontekst .= "- " cc.code " [" cc.status "]: " SubStr(cc.description, 1, 140) "`n"
         }
     }
-    sys := 'Jesteś pomocnym asystentem aplikacji Promo Codes Finder. Odpowiadasz krótko i konkretnie po polsku (maks. 3 zdania), pomagając użytkownikowi zrozumieć warunki kuponów lub problem z weryfikacją. Zwróć wyłącznie JSON: {"tip":"twoja zwięzła odpowiedź"}.'
-    usr := kontekst "`nPytanie / problem użytkownika: " SubStr(pyt, 1, 600)
+    sys := 'Jesteś przyjaznym, pomocnym asystentem aplikacji Promo Codes Finder. Odpowiadasz naturalnie i konkretnie po polsku (maks. 5 krótkich zdań), tłumacząc warunki kuponów lub jak rozwiązać problem w koszyku. Zwróć JSON: {"tip":"twoja pomocna odpowiedź"}.'
+    usr := kontekst "`nPytanie użytkownika: " SubStr(pyt, 1, 800)
     try {
-        req := WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sys, usr, false, true, 30000, 320, true)
+        req := WyslijZapytanieAiSurowe(aiProvider, aiApiKey, aiModel, aiBaseUrl, sys, usr, false, true, 40000, 600, allowThinkFlag)
         if !IsObject(req) {
-            fbStatus := "Nie udało się połączyć z dostawcą AI."
-            fbStatusKolor := 0xFFF43F5E
+            fbAiAnswer := OdpowiedzLokalnyAsystentPCF(pyt, sklep)
+            fbStatus := "Brak połączenia z AI — wyświetlam lokalną podpowiedź:"
+            fbStatusKolor := 0xFFFBBF24
             return
         }
         fbAiGen += 1
-        fbAiTask := { req: req, gen: fbAiGen, startTick: A_TickCount }
+        fbAiTask := { req: req, gen: fbAiGen, startTick: A_TickCount, noThinkRetried: !allowThinkFlag }
         fbStatus := "✦ Pytam Twoje AI (" NazwaDostawcyAI() " / " aiModel ")..."
         fbStatusKolor := 0xFF38BDF8
         fbAiAnswer := ""
@@ -14355,7 +14424,7 @@ TikFeedbackAI() {
         gotowe := false
     }
     if (!gotowe) {
-        if (A_TickCount - t.startTick > 35000) {
+        if (A_TickCount - t.startTick > 45000) {
             AnulujFeedbackAI(false)
             fbStatus := "Przekroczono czas oczekiwania na odpowiedź AI."
             fbStatusKolor := 0xFFF43F5E
@@ -14385,6 +14454,9 @@ TikFeedbackAI() {
                 fbStatus := "AI zwróciło pustą odpowiedź — spróbuj ponownie."
                 fbStatusKolor := 0xFFFBBF24
             }
+        } else if (st = 400 && RegExMatch(StrLower(body), "\bthink\b") && !(t.HasProp("noThinkRetried") && t.noThinkRetried)) {
+            WyslijPytanieFeedbackAI(false)
+            return
         } else {
             fbStatus := "Błąd API AI (HTTP " st "): " WyciagnijBladApiAI(body, 140)
             fbStatusKolor := 0xFFF43F5E
@@ -14396,41 +14468,3 @@ TikFeedbackAI() {
 }
 
 
-ZnajdzPanelAdminLokalny() {
-    global APP_NAME
-    for p in [A_ScriptDir "\Panel_Admin_Promo_Codes_Finder.ahk", EnvGet("LOCALAPPDATA") "\" APP_NAME "\Panel_Admin_Promo_Codes_Finder.ahk"] {
-        if FileExist(p) {
-            return p
-        }
-    }
-    return ""
-}
-
-OtworzPanelAdminLokalny() {
-    p := ZnajdzPanelAdminLokalny()
-    if (p = "") {
-        return
-    }
-    try {
-        hwndAdm := WinExist("Promo Codes Finder — Lokalny Panel Zgłoszeń ahk_class AutoHotkeyGUI")
-        if hwndAdm {
-            WinRestore(hwndAdm)
-            WinActivate(hwndAdm)
-            OdtworzDzwiekUI("click")
-            return
-        }
-    }
-    exe := A_IsCompiled ? ZnajdzAutoHotkeyV2() : A_AhkPath
-    if (exe = "" || !FileExist(exe)) {
-        PokazHUD("Brak AutoHotkey v2 do uruchomienia panelu", 0xFFFBBF24)
-        return
-    }
-    SplitPath(p, , &pDir)
-    try {
-        Run('"' exe '" "' p '"', pDir)
-        OdtworzDzwiekUI("click")
-        LogujZdarzenie("OK", "Uruchomiono lokalny panel zgłoszeń (read-only)")
-    } catch as err {
-        LogujZdarzenie("ERR", "Błąd uruchamiania panelu: " err.Message)
-    }
-}

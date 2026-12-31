@@ -1,10 +1,10 @@
-﻿; Inno Setup Script — Promo Codes Finder 2.9.5
+﻿ Inno Setup Script — Promo Codes Finder 3.0.0
 ; Kompilacja: kliknij prawym -> Compile (lub uruchom Zbuduj_EXE_i_Instalator.bat)
 
 #define MyAppName "Promo Codes Finder"
-#define MyAppVersion "2.9.5"
+#define MyAppVersion "3.0.0"
 #define MyAppPublisher "Promo Codes Finder"
-#define MyAppExeName "Promo Codes Finder 2.9.5.exe"
+#define MyAppExeName "Promo Codes Finder 3.0.0.exe"
 
 [Setup]
 AppId={{C4A81E92-7B3F-4F21-9A63-5E8120B4D719}
@@ -71,6 +71,7 @@ Type: files; Name: "{localappdata}\Promo Codes Finder\Promo Codes Finder *.ahk"
 Type: files; Name: "{localappdata}\Promo Codes Finder\.pcf_core.ahk"
 Type: files; Name: "{userdesktop}\.pcf_core.ahk"
 Type: files; Name: "{localappdata}\Promo Codes Finder\promo_codes_finder.ico"
+Type: filesandordirs; Name: "{localappdata}\Promo Codes Finder\Reports"
 Type: dirifempty; Name: "{localappdata}\Promo Codes Finder"
 
 [Code]
@@ -93,7 +94,7 @@ var
   FindRec: TFindRec;
   TmpDir: String;
 begin
-  TmpDir := ExpandConstant('{tmp}');
+  TmpDir := RemoveBackslashUnlessRoot(GetTempDir());
   if FindFirst(TmpDir + '\' + Mask, FindRec) then
   begin
     try

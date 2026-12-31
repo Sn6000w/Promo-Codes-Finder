@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
-title Instalator Promo Codes Finder 2.9.5
+title Instalator Promo Codes Finder 3.0.0
 
 set "APP_DIR=%LocalAppData%\Promo Codes Finder"
-set "SRC_EXE=%~dp0build\Promo Codes Finder 2.9.5.exe"
-set "SRC_AHK=%~dp0Promo Codes Finder 2.9.5.ahk"
+set "SRC_EXE=%~dp0build\Promo Codes Finder 3.0.0.exe"
+set "SRC_AHK=%~dp0Promo Codes Finder 3.0.0.ahk"
 set "FOLDER_NAME=Promo Codes Finder Updates"
 set "UPDATE_DIR=%USERPROFILE%\Downloads\%FOLDER_NAME%"
 set "REG_KEY=HKCU\Software\Promo_Codes_Finder"
@@ -15,7 +15,7 @@ for /f "tokens=2*" %%A in ('reg query "%REG_KEY%" /v "FolderAktualizacji" 2^>nul
 )
 
 echo ============================================================
-echo   Instalator Promo Codes Finder 2.9.5
+echo   Instalator Promo Codes Finder 3.0.0
 echo ============================================================
 echo.
 
@@ -35,24 +35,24 @@ del /F /Q /A "%~dp0.pcf_core.ahk" >nul 2>&1
 
 set "IS_EXE=0"
 if exist "%SRC_EXE%" (
-    echo Kopiowanie "Promo Codes Finder 2.9.5.exe" do %APP_DIR%...
-    copy /Y "%SRC_EXE%" "%APP_DIR%\Promo Codes Finder 2.9.5.exe" >nul
+    echo Kopiowanie "Promo Codes Finder 3.0.0.exe" do %APP_DIR%...
+    copy /Y "%SRC_EXE%" "%APP_DIR%\Promo Codes Finder 3.0.0.exe" >nul
     if errorlevel 1 (
-        echo [BLAD] Nie udalo sie skopiowac "Promo Codes Finder 2.9.5.exe" ^(plik moze byc zablokowany^).
+        echo [BLAD] Nie udalo sie skopiowac "Promo Codes Finder 3.0.0.exe" ^(plik moze byc zablokowany^).
         pause
         exit /b 1
     )
-    set "TARGET=%APP_DIR%\Promo Codes Finder 2.9.5.exe"
+    set "TARGET=%APP_DIR%\Promo Codes Finder 3.0.0.exe"
     set "IS_EXE=1"
 ) else if exist "%SRC_AHK%" (
     echo Kopiowanie pliku aplikacji do %APP_DIR%...
-    copy /Y "%SRC_AHK%" "%APP_DIR%\Promo Codes Finder 2.9.5.ahk" >nul
+    copy /Y "%SRC_AHK%" "%APP_DIR%\Promo Codes Finder 3.0.0.ahk" >nul
     if errorlevel 1 (
-        echo [BLAD] Nie udalo sie skopiowac pliku "Promo Codes Finder 2.9.5.ahk".
+        echo [BLAD] Nie udalo sie skopiowac pliku "Promo Codes Finder 3.0.0.ahk".
         pause
         exit /b 1
     )
-    set "TARGET=%APP_DIR%\Promo Codes Finder 2.9.5.ahk"
+    set "TARGET=%APP_DIR%\Promo Codes Finder 3.0.0.ahk"
 ) else (
     echo [BLAD] Nie znaleziono pliku aplikacji obok instalatora!
     pause
@@ -60,7 +60,6 @@ if exist "%SRC_EXE%" (
 )
 
 if exist "%~dp0promo_codes_finder.ico" copy /Y "%~dp0promo_codes_finder.ico" "%APP_DIR%\promo_codes_finder.ico" >nul 2>&1
-if exist "%~dp0Panel_Admin_Promo_Codes_Finder.ahk" copy /Y "%~dp0Panel_Admin_Promo_Codes_Finder.ahk" "%APP_DIR%\Panel_Admin_Promo_Codes_Finder.ahk" >nul 2>&1
 
 set "AHK_REG_DIR="
 for %%R in ("HKLM\SOFTWARE\AutoHotkey" "HKCU\SOFTWARE\AutoHotkey") do (
@@ -147,7 +146,7 @@ powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $t = 
 :AfterLinks
 
 echo.
-echo [OK] Promo Codes Finder 2.9.5 zostal zainstalowany w:
+echo [OK] Promo Codes Finder 3.0.0 zostal zainstalowany w:
 echo      %APP_DIR%
 echo [OK] Folder aktualizacji:
 echo      %UPDATE_DIR%

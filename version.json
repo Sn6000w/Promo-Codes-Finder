@@ -1,8 +1,8 @@
 {
-  "version": "2.9.5",
-  "tag": "v2.9.5",
-  "download_url": "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.2.9.5.zip",
-  "ahk_url": "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%202.9.5.ahk",
-  "sha256": "5ae45641af820ddafc0e25c796387b52b0c14a7fc7f4f88edb506fb00c72e463",
-  "changelog": "v2.9.5: Ulepszony pasek statusu GDI+ (dynamiczny uklad przyciskow i ochrona przed uruchamianiem duplikatow okien pomocniczych). Paczka publiczna zawiera 7 czystych plikow wraz z ikona promo_codes_finder.ico — bez funkcji deweloperskich i bez telemetrii."
+    "version":  "3.0.0",
+    "tag":  "v3.0.0",
+    "download_url":  "https://github.com/Sn6000w/Promo-Codes-Finder/releases/latest/download/Promo.Codes.Finder.3.0.0.zip",
+    "ahk_url":  "https://raw.githubusercontent.com/Sn6000w/Promo-Codes-Finder/main/source/Promo%20Codes%20Finder%203.0.0.ahk",
+    "sha256":  "26303b985079f7bafd7464d8d2457584bfaaa9ae1bc6560f0e25eca8b3ca227c",
+    "changelog":  "v3.0.0: Przyjazny Asystent (dziala tez lokalnie bez klucza API), pelna historia zmian pod numerem wersji, naprawiony modal Newsletter, retry bez think:false oraz fallback message.thinking w worker.ps1, [::1] dla Ollama, walidacja portu 1..65535 i maskowanie C:/Users/. Paczka publiczna zawiera 7 czystych plikow bez funkcji deweloperskich i bez telemetrii."
 }
